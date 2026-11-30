@@ -16,7 +16,8 @@
 //   5. the draft is read back from Envoy and must hold exactly those pairs;
 //      only then is the cart emptied (its contents now live in the draft);
 //   6. the shipment's "Add Drop Ship Address": the customer's name, address
-//      and zip (Envoy fills city and state from the zip), Save;
+//      and zip (Envoy fills city and state from the zip), Save, then the
+//      header's "Save and Continue", which is what actually stores it;
 //   7. STOP. Review and Submit are a person's.
 //
 // What the live site showed, 2026-11-29:
@@ -60,7 +61,9 @@
   // <button> inside Create Order from Cart, found none, and timed out "waiting
   // for Create Order to light up" with the name typed and the link lit.
   const enabled = (e) => !e.disabled && !e.classList.contains('disabled') && e.getAttribute('aria-disabled') !== 'true';
-  const control = (scope, re) => [...(scope || document).querySelectorAll('button, a, [role="button"]')].find((e) => shown(e) && re.test((e.innerText || '').trim()) && enabled(e)) || null;
+  // "Save and Continue" is a third kind again, an <input type="submit">, whose
+  // text is its value.
+  const control = (scope, re) => [...(scope || document).querySelectorAll('button, a, [role="button"], input[type="submit"], input[type="button"]')].find((e) => shown(e) && re.test((e.innerText || e.value || '').trim()) && enabled(e)) || null;
   const box = (re) => [...document.querySelectorAll('.modal')].find((m) => shown(m) && re.test(m.innerText)) || null;
   const MAX_AGE = 15 * 60 * 1000;
   const ACCOUNT = '193344';
@@ -143,10 +146,16 @@
     const modal = await waitFor(() => box(/Add a Drop Ship Address/), 8000, 'the drop ship form');
     const input = modal.querySelector('input[id^="react-select-"]');
     if (!input) throw new Error('Could not find the Zip box');
-    // Typed, not set, and NOT blurred: the list closes on blur. Envoy searches
-    // as you type, so the full zip is checked against the list it answers.
+    // Typed ONE DIGIT AT A TIME, not set, and NOT blurred (the list closes on
+    // blur). The third live run, 2026-11-29, typed "01752" in one go: the box
+    // showed it, Envoy never searched, the list said "No results found" and
+    // the run timed out. Reproduced the same day: the whole zip at once sends
+    // no request at all, while digit by digit searches "0175" then "01752"
+    // and lists "01752 - MARLBOROUGH, MA". The full zip is then checked
+    // against the list Envoy answers.
     input.focus();
-    document.execCommand('insertText', false, zip);
+    if (input.value) { input.select(); document.execCommand('delete'); await sleep(300); }
+    for (const ch of zip) { document.execCommand('insertText', false, ch); await sleep(250); }
     const option = () => [...document.querySelectorAll('[class*="__option"], [id*="-option-"]')].filter(shown);
     const hits = await waitFor(() => { const o = option(); return o.length && o.every((x) => x.innerText.includes(zip)) ? o : null; }, 8000, 'Envoy to find zip ' + zip);
     if (hits.length !== 1) throw new Error('Envoy lists ' + hits.length + ' places for zip ' + zip + '; pick the right one by hand');
@@ -177,20 +186,20 @@
     const saveBtn = await waitFor(() => control(modal, /^Save$/), 8000, 'Save to light up (check the address fields)');
     safeClick(saveBtn, 'Save');
     await waitFor(() => !shown(el('name')), 10000, 'the drop ship form to close');
-    // Read it back from Envoy. The form may keep it on the page until the
-    // header is saved, so Next (which saves the header) is the second try.
-    const kept = async () => {
-      const s = ((await order(job.orderId)).shipments || []).find((x) => x.code === code) || {};
-      const sa = s.shipToAddress || {};
-      return s.isDropShip && norm(sa.address1) === norm(want.address1) && String(sa.postalCode || '').startsWith(zip5(a.zip)) ? sa : null;
-    };
-    await sleep(2000);
-    let sa = await kept();
-    if (!sa) {
-      const next = control(document, /^Next$/);
-      if (next) { safeClick(next, 'Next'); await sleep(3000); sa = await kept(); }
-    }
-    if (!sa) throw new Error('Envoy did not keep the drop ship address; add it by hand on the order header');
+    // The form's Save only puts the address on the PAGE: measured on the test
+    // draft 2026-11-29, Envoy still read "PER ATTACHED LABEL" and isDropShip
+    // false after it. "Save and Continue" at the foot of the header (an
+    // <input type="submit">) is what stores it; after it the same draft read
+    // isDropShip true with the address, still a DRAFT, the exact shape of the
+    // 90 submitted drop ships. Then it is read back from Envoy, never trusted.
+    const go = await waitFor(() => control(document, /^Save and Continue$/), 8000, 'Save and Continue');
+    safeClick(go, 'Save and Continue');
+    await waitFor(() => !location.pathname.includes('/details'), 15000, 'the header to save');
+    await sleep(1500);
+    const s = ((await order(job.orderId)).shipments || []).find((x) => x.code === code) || {};
+    const sa = s.shipToAddress || {};
+    if (!(s.isDropShip && norm(sa.address1) === norm(want.address1) && String(sa.postalCode || '').startsWith(zip5(a.zip))))
+      throw new Error('Envoy did not keep the drop ship address (it shows ' + [sa.name, sa.address1, sa.postalCode].join(', ') + '); add it by hand on the order header and press Save and Continue');
     return [sa.name, sa.address1, sa.city, sa.state, sa.postalCode].filter(Boolean).join(', ') + (norm(city) !== norm(a.city) ? ' (Envoy names the town ' + city + ' from the zip; the order says ' + a.city + ')' : '');
   }
 

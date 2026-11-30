@@ -18,7 +18,8 @@ draft opens on 193344 and refuses to run on anything else.
    ship as soon as possible. Envoy makes an order **draft** and asks "Clear Cart?", answered No;
 5. reads the draft back, and only if it holds exactly those pairs empties the cart;
 6. the shipment's **Add Drop Ship Address**: the customer's name and address and the zip
-   (Envoy fills city and state from the zip), Save, then reads it back from Envoy;
+   (Envoy fills city and state from the zip), Save, then **Save and Continue** on the header
+   (the form's Save alone does not store it), then reads it back from Envoy;
 7. **stops**: you press Review and submit it yourself.
 
 ## ASICS (Draft in ASICS, 2026-11-27)
