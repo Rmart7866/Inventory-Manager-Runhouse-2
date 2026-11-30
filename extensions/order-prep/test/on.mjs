@@ -42,5 +42,15 @@ console.log('\nNo barcode: the right colour\'s box (#90267-EXC (2), 2026-11-17)'
   check('the colour from the title when the variant has only a size', P.onColour({ title: "ON Men's Cloud 6 - Glacier White", variant: '9.0' }) === 'Glacier White');
 }
 
+
+// Apparel (2026-11-30): the card a garment matches, and its word sizes.
+check('apparel: an exact card still matches', P.onCardFits('7" Core Shorts', '7" Core Shorts', true) && P.onCardFits('Climate Zip Hoodie', 'Climate Zip Hoodie', true));
+check('apparel: our version number and spelling against ON\'s card (11 of 74 on the live list)', P.onCardFits('Club Pant 1', 'Club Pants', true) && P.onCardFits('Club T 1', 'Club-T', true) && P.onCardFits('Core-T 1', 'Core-T', true) && P.onCardFits('Performance-T 3', 'Performance-T', true));
+check('apparel: a different garment is never a fit', !P.onCardFits('Core-T 1', 'Core Tank', true) && !P.onCardFits('Club T 1', 'Club-T Glow', true) && !P.onCardFits('Core-T 1', 'Core-T Graphic', true));
+check('SHOES never match loosely: Cloudmonster 2 is not Cloudmonster', !P.onCardFits('Cloudmonster 2', 'Cloudmonster', false) && !P.onCardFits('Cloud 6', 'Cloud 6s', false) && P.onCardFits('Cloud 6', 'Cloud 6', false));
+check('the search text drops a garment\'s version, never a shoe\'s', P.onSearchName('Club Pant 1', true) === 'Club Pant' && P.onSearchName('Cloudmonster 2', false) === 'Cloudmonster 2');
+check('apparel sizes are words, from the variant or the SKU', P.onSize({ sku: 'ON-1WG10960553-BLA-XS', variant: 'XS' }) === 'XS' && P.onSize({ sku: 'ON-1MF10741573-MID-L' }) === 'L' && P.onSize({ sku: 'ON-1MG10024968-URC-XXL', variant: 'XXL / Urchin' }) === 'XXL');
+check('and a shoe size is still a number', P.onSize({ sku: 'ON-3MF10071043-BLA-1255' }) === '12.5');
+
 console.log(failures ? `\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

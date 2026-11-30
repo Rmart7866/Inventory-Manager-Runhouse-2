@@ -3,6 +3,14 @@
 Sets up a supplier order for one dropship order, from the **Late orders** page,
 and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony** and **Merrell**.
 
+## Apparel (2026-11-30)
+
+ON and Brooks drafts take garments too, the only two drafted brands with dropship apparel
+orders in the last six months. ON: a garment's card may differ from our title by a version
+or spelling ("Club Pant 1" is ON's "Club Pants"), so garments match loosely and shoes never
+do; the box is still found by the barcode. Brooks: the size is FastTrack's own column label
+(XS to XXL, 2X, 3X, ST to XXLT) and a garment has no width row.
+
 ## Saucony and Merrell (Draft in Saucony, 2026-11-29; Draft in Merrell, 2026-11-30)
 
 Merrell is the same Envoy on merrell.orderwwwbrands.com, the same login and account and the

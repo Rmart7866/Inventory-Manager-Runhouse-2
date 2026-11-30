@@ -68,9 +68,11 @@
     const row = [...document.querySelectorAll('.grid-row.product-grid')].find((r) => new RegExp('^\\s*' + p.colour + '\\b').test(r.innerText || ''));
     if (!row) return null;
     const widths = [...row.querySelectorAll('.y-size')].map((e) => (e.innerText || '').trim().toUpperCase());
-    const w = widths.indexOf(p.width);
+    // A garment has no width rows: its one row of cells is the grid. A shoe
+    // must name a width the row has, or nothing is typed.
+    const w = p.width ? widths.indexOf(p.width) : (widths.length ? -1 : 0);
     if (w < 0) return null;
-    const grid = row.querySelectorAll('.grid-row.cells')[w] || (widths.length === 1 ? row : null);
+    const grid = row.querySelectorAll('.grid-row.cells')[w] || (widths.length <= 1 ? row : null);
     const cell = grid && grid.querySelectorAll('[data-e2e="grid-cell"]')[col];
     return (cell && cell.querySelector('input')) || null;
   }
@@ -83,7 +85,7 @@
     for (const p of g.pairs) {
       const el = boxFor(p);
       const stock = el ? +(el.getAttribute('max') || 0) : 0;
-      if (!el || stock < p.qty) { missing.push(g.style + '-' + p.colour + ' ' + p.width + ' size ' + p.size + (el ? ' (Brooks has ' + stock + ')' : ' (no box: out of stock or not sold in this width)')); continue; }
+      if (!el || stock < p.qty) { missing.push(g.style + '-' + p.colour + (p.width ? ' ' + p.width : '') + ' size ' + p.size + (el ? ' (Brooks has ' + stock + ')' : ' (no box: out of stock or not sold in this width)')); continue; }
       el.scrollIntoView({ block: 'center', inline: 'center' });
       typeInto(el, String(p.qty));
       await sleep(300);

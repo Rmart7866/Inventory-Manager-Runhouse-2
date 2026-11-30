@@ -40,6 +40,8 @@
   async function selectModels(job) {
     await waitFor(() => document.querySelectorAll('img').length > 5, 20000, 'the products to load');
     const models = [...new Set(job.lines.map((l) => modelOf(l.title)).filter(Boolean))];
+    // A garment (article code 1xx) may match its card loosely, see common.js onCardFits.
+    const apparel = new Set(job.lines.filter((l) => /^1/.test(articleOf(l.sku))).map((l) => modelOf(l.title)));
     const selected = () => +((/(\d+)\s*models?\s*selected/i.exec(text()) || [])[1] || 0);
     // SEARCH, not scroll. The list lives in its own scrolling panel and loads
     // as it scrolls, so a model further down is simply not there yet (a real
@@ -54,18 +56,18 @@
         let inp = [...document.querySelectorAll('input')].find((i) => visible(i) && /search for a product/i.test(i.placeholder || ''));
         if (!inp && open) { safeClick(open, 'Search for a product'); inp = await waitFor(() => [...document.querySelectorAll('input')].find((i) => visible(i) && /search for a product/i.test(i.placeholder || '')), 5000, 'the search box'); }
         if (inp) {
-          typeInto(inp, m);
+          typeInto(inp, P.onSearchName(m, apparel.has(m)));
           inp.focus();
           card = await waitFor(() => {
             let e = inp; for (let k = 0; k < 8 && e; k++) { e = e.parentElement; if (e && /\d+\s*Results?/i.test(e.innerText || '')) break; }
-            return e && [...e.querySelectorAll('button')].find((b) => visible(b) && b.innerText.trim() === m);
+            return e && [...e.querySelectorAll('button')].find((b) => visible(b) && P.onCardFits(m, b.innerText.trim(), apparel.has(m)));
           }, 8000, m + ' in the search results');
         }
       } catch (e) { card = null; }
       if (!card) {
         const panel = [...document.querySelectorAll('section, div')].find((e) => { const s = getComputedStyle(e); return /(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 50; });
         for (let i = 0; i < 30 && !card; i++) {
-          card = [...document.querySelectorAll('button')].find((b) => visible(b) && b.innerText.trim() === m);
+          card = [...document.querySelectorAll('button')].find((b) => visible(b) && P.onCardFits(m, b.innerText.trim(), apparel.has(m)));
           if (!card && panel) { panel.scrollBy(0, 1000); await sleep(600); }
         }
       }

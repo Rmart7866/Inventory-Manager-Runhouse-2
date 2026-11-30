@@ -45,5 +45,20 @@ let threw = ''; try { P.brooksGroups([{ sku: 'HOKA-1', title: 'X' }]); } catch (
 check('an unreadable SKU stops the run by name', /X has a SKU this cannot read/.test(threw));
 check('and a second visit to a grid that already holds pairs offers "Update", which is accepted', /\(Add\|Update\) \\d\+ items\?/.test(br));
 
+
+// Apparel (2026-11-30): the size is FastTrack's own column label, no width.
+const ap = (s) => P.brooksLine({ sku: s });
+check('apparel: 221788001-245-L is style 221788, colour 245, size L, no width', JSON.stringify(ap('221788001-245-L')) === JSON.stringify({ style: '221788', colour: '245', size: 'L', width: '', key: '221788-245' }));
+check('apparel: talls, plus sizes, S/M and one size read as the column says', ap('211585001-001-XLT').size === 'XLT' && ap('221749515-515-2X').size === '2X' && ap('221097001-001-3XL').size === '3XL' && ap('221708001-001-S/M').size === 'S/M' && ap('280540001-001-OSFA').size === 'OSFA');
+check('apparel: lower case reads the same', ap('221788001-245-xs').size === 'XS');
+check('a shoe still reads as a shoe, with its width', ap('110478114-187-1450-D').size === '14.0' && ap('110478114-187-1450-D').width === 'D');
+check('a shoe SKU missing its width is NOT read as apparel', ap('110478114-187-1450') === null && ap('120498020-090-L') === null);
+check('a garment groups like a shoe: one search per style', P.brooksGroups([{ sku: '221788001-245-L', qty: 1 }, { sku: '221788001-245-M', qty: 2 }]).length === 1);
+const bsrc = fs.readFileSync(new URL('../brooks.js', import.meta.url), 'utf8');
+check('brooks.js takes the single row of cells when a garment has no width rows', /p\.width \? widths\.indexOf\(p\.width\) : \(widths\.length \? -1 : 0\)/.test(bsrc));
+const st2 = fs.readFileSync(new URL('../staff.js', import.meta.url), 'utf8'), lt2 = fs.readFileSync(new URL('../../../late.js', import.meta.url), 'utf8');
+const bre = /\^\[23\]\\d\{5\}\\d\*-\\d\{3\}-\[A-Z0-9\\\/\]\*\[A-Z\]\[A-Z0-9\\\/\]\*\$/;
+check('staff.js and late.js both let a Brooks garment through', bre.test(st2) && bre.test(lt2));
+
 console.log(failures ?`\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

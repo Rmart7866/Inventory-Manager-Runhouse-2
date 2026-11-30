@@ -95,13 +95,32 @@
   function onModel(title) {
     return String(title || '').replace(/^ON\s+/i, '').replace(/^(Men'?s|Women'?s|Unisex)\s+/i, '').split(' - ')[0].replace(/^[A-Za-z]+\s*\|\s*/, '').trim();
   }
+  // An APPAREL card can differ from our title by a trailing version or a
+  // spelling: ours "Club Pant 1", "Core-T 1", "Club T 1", ON's "Club Pants",
+  // "Core-T", "Club-T" (11 of 74 ON garment models, read off the live
+  // re-order list 2026-11-30; the other 63 match exactly). So for apparel only
+  // the version is dropped and hyphens, spaces and a plural s are ignored.
+  // Never for SHOES: there the number is the shoe (Cloudmonster 2 is not
+  // Cloudmonster 3, CLAUDE.md). And a wrong card cannot place a wrong garment,
+  // because the grid box is still found by the line's own barcode or article code.
+  const onCardKey = (s) => String(s || '').toLowerCase().replace(/[-\s]+/g, ' ').replace(/s\b/g, '').trim();
+  const onSearchName = (model, apparel) => apparel ? String(model).replace(/\s+\d+$/, '') : model;
+  const onCardFits = (model, card, apparel) => card === model || (!!apparel && onCardKey(card) === onCardKey(onSearchName(model, true)));
   // ON-3MF10071043-BLA-1255 -> 3MF10071043, the article code on the matrix row.
   const onArticle = (sku) => { const m = /^ON-([0-9A-Z]{11})-/i.exec(String(sku || '')); return m ? m[1].toUpperCase() : ''; };
   // "12.5 / Black Black" or "12.0" -> "12.5" / "12"; failing that the SKU's
   // size, where a trailing 55 is the half: 1255 is 12.5, but 15 is 15.
   function onSize(line) {
-    const v = parseFloat(String(line.variant || '').split('/')[0]);
+    const first = String(line.variant || '').split('/')[0].trim();
+    const v = parseFloat(first);
     if (isFinite(v)) return String(v);
+    // Apparel (an article code starting 1) is sized in words, XS to XXL, as
+    // our variant and ON's "Black size M quantity" label both spell it.
+    if (/^ON-1/i.test(String(line.sku || ''))) {
+      if (/^[A-Z0-9]{1,4}$/i.test(first)) return first.toUpperCase();
+      const w = /-([A-Z]{1,4}|\dXL)$/i.exec(String(line.sku || ''));
+      return w ? w[1].toUpperCase() : '';
+    }
     const m = /-(\d{1,2}?)(55)?$/.exec(String(line.sku || ''));
     if (!m) return '';
     return m[2] ? m[1] + '.5' : m[1];
@@ -156,6 +175,12 @@
       style = m[1]; colour = m[2]; size = parseInt(whole, 10) + (tail === '55' ? 0.5 : 0); width = m[4];
     } else if ((m = /^(\d{6})(\d[A-Z])(\d{3})\.(\d{3})$/.exec(s))) {
       style = m[1]; width = m[2]; colour = m[3]; size = parseInt(m[4], 10) / 10;
+    } else if ((m = /^([23]\d{5})\d*-(\d{3})-([A-Z0-9/]{1,5})$/.exec(s)) && /[A-Z]/.test(m[3])) {
+      // APPAREL (2026-11-30): 221788001-245-L, 211585001-001-XLT, 221749515-515-2X.
+      // Style starts 2 (garments) or 3, there is no width, and the size is a
+      // word that IS FastTrack's own column label (XS to XXL, 2X, 3X, the
+      // talls ST to XXLT as columns of their own, read off the live grids).
+      return { style: m[1], colour: m[2], size: m[3], width: '', key: m[1] + '-' + m[2] };
     } else return null;
     if (!isFinite(size) || size <= 0) return null;
     width = width.replace(/^1(?=[A-Z]$)/, '');
@@ -275,5 +300,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);
