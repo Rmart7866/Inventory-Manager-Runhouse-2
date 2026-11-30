@@ -1,7 +1,25 @@
 # Run House Order Draft (folder: order-prep)
 
 Sets up a supplier order for one dropship order, from the **Late orders** page,
-and stops before anything is ordered. **HOKA**, **ON**, **Brooks** and **ASICS**.
+and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS** and **Saucony**.
+
+## Saucony (Draft in Saucony, 2026-11-29)
+
+Envoy (saucony.orderwwwbrands.com). One login holds two accounts and only
+**193344 THERUNHOUSE.COM** drop ships (191937 is the stores' account), so the
+draft opens on 193344 and refuses to run on anything else.
+
+1. refuses an international order, or one with no address, before touching anything
+   (Envoy drop ships to North America only, and this account's own ship-to is a placeholder);
+2. reads the **cart**, which must be **empty** (otherwise it does nothing);
+3. asks Saucony's own stock call what ships now and puts each pair it can supply in the cart,
+   by UPC, with the style-colour read off our SKU; a pair it cannot supply is listed, not guessed;
+4. **Create Order from Cart**: the PO as the Order Name, the account's default Ship To,
+   ship as soon as possible. Envoy makes an order **draft** and asks "Clear Cart?", answered No;
+5. reads the draft back, and only if it holds exactly those pairs empties the cart;
+6. the shipment's **Add Drop Ship Address**: the customer's name and address and the zip
+   (Envoy fills city and state from the zip), Save, then reads it back from Envoy;
+7. **stops**: you press Review and submit it yourself.
 
 ## ASICS (Draft in ASICS, 2026-11-27)
 
@@ -75,3 +93,4 @@ You must already be logged in to HOKA's B2B site in the same Chrome.
     node extensions/order-prep/test/on.mjs             # ON: our line to ON's grid, and the guard
     node extensions/order-prep/test/brooks.mjs         # Brooks: our SKU to FastTrack's grid, and the guard
     node extensions/order-prep/test/asics.mjs          # ASICS: our SKU to the basket, the state picker, and the guard
+    node extensions/order-prep/test/saucony.mjs        # Saucony: our SKU and UPC to Envoy's cart, the account, and the guard

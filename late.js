@@ -165,6 +165,8 @@ var LO = {
         // Brooks by style, colour, size and width read off our SKU (brooks.js).
         // ASICS by style, colour and size read off our SKU (asics.js, 2026-11-27).
         { key: 'asics', name: 'ASICS', is: function (k) { return k === 'asics'; }, findable: function (l) { return /^\d{4}[A-Z]\d{3}-\d{3}-\d{1,2}?(55)?(-([A-Z]|\dE))?$/i.test(String(l.sku || '').trim()); }, why: 'has no ASICS SKU in Shopify' },
+        // Saucony by UPC, with the style-colour off our SKU (saucony.js, 2026-11-29).
+        { key: 'saucony', name: 'Saucony', is: function (k) { return k === 'saucony'; }, findable: function (l) { return /^S\d{5,6}-\d{2,4}(-|$)/i.test(String(l.sku || '').trim()) && /^\d{8,14}$/.test(String(l.upc || '')); }, why: 'has no Saucony SKU and UPC in Shopify' },
         { key: 'brooks', name: 'Brooks', is: function (k) { return k === 'brooks' || k === 'brooks running'; }, findable: function (l) { return /^\d{6}\d*-\d{3}-\d+-[A-Z0-9]{1,2}$|^\d{6}\d[A-Z]\d{3}\.\d{3}$/i.test(String(l.sku || '').trim()); }, why: 'has no Brooks SKU in Shopify' },
     ],
     // Hands one order to the Run House Order Prep extension, which opens

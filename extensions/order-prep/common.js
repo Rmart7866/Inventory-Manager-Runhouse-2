@@ -209,6 +209,45 @@
     }
     return [...g.values()];
   }
+  // ---------- Saucony: our line to Envoy's cart ----------
+  // Envoy's cart holds { code: "S101329-1015", skuCode: <UPC>, qty }, the code
+  // being Saucony's style-colour. Our SKU starts with exactly that, then the
+  // size, in every shape on the store (measured 2026-11-29 over 11,084
+  // variants): S10939-125-10.0, S101566-1002-7.0, S20810-25-10.5, and the kids
+  // S100981-1019-M3.5-W5.0. The barcode is the UPC, 12 digits, except about
+  // 430 that lost their leading zeros on the way in; those are kept as read and
+  // matched against Envoy's own UPC list for that product (sauconyUpcMatch),
+  // never padded blind. A line missing either half returns null, not a guess.
+  function sauconyLine(line) {
+    const sku = String((line && line.sku) || '').trim().toUpperCase();
+    const m = /^(S\d{5,6}-\d{2,4})(?:-|$)/.exec(sku);
+    const upc = String((line && line.upc) || '').replace(/\D/g, '');
+    if (!m || !/^\d{8,14}$/.test(upc)) return null;
+    return { code: m[1], upc };
+  }
+  // One group per product code: one stock call covers every size of it.
+  function sauconyGroups(lines) {
+    const g = new Map();
+    for (const l of lines) {
+      const s = sauconyLine(l);
+      if (!s) throw new Error((l.title || l.sku) + ' has a SKU or barcode this cannot read (' + l.sku + ' / ' + l.upc + ')');
+      if (!g.has(s.code)) g.set(s.code, { code: s.code, title: l.title, pairs: [] });
+      const p = g.get(s.code).pairs.find((x) => x.upc === s.upc);
+      if (p) p.qty += l.qty; else g.get(s.code).pairs.push({ upc: s.upc, qty: l.qty, title: l.title, variant: l.variant || '' });
+    }
+    return [...g.values()];
+  }
+  // Our barcode against Envoy's UPCs for THAT product: an exact match, or ours
+  // with its lost leading zeros put back to 12 or 13 digits. Exactly one hit
+  // or null, so a short barcode can only ever land on its own shoe.
+  function sauconyUpcMatch(ours, theirs) {
+    const o = String(ours || '');
+    const list = (theirs || []).map(String);
+    if (list.includes(o)) return o;
+    const hits = list.filter((t) => t.length > o.length && /^0+$/.test(t.slice(0, t.length - o.length)) && t.endsWith(o));
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   // ASICS' "Sales District" is a search list. Its spelling is not known for
   // every state, so an option matches by the two letter code as a whole word
   // ("MA", "MA - Massachusetts") or by the full name; anything else is no match.
@@ -222,5 +261,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);

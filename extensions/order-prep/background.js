@@ -14,6 +14,9 @@ const CARTS = {
   // ASICS: the dashboard; asics.js works from ASICS' own basket data, then
   // goes to that basket's checkout itself.
   asics: { url: 'https://b2b.asics.com/dashboard', match: 'https://b2b.asics.com/*' },
+  // Saucony (Envoy): the catalogs page ON the drop ship account, 193344. One
+  // login holds two accounts and the url picks which; saucony.js checks it.
+  saucony: { url: 'https://saucony.orderwwwbrands.com/envoy/catalogs?a=E&ac=193344', match: 'https://saucony.orderwwwbrands.com/*' },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
