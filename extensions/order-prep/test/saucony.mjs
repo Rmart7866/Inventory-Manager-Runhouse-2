@@ -71,5 +71,21 @@ check('staff.js and late.js accept the same Saucony SKU shape, and both need a U
 const shape = vm.runInNewContext(re.exec(late)[0]);
 check('and that shape agrees with sauconyLine on every case above', ['S10939-125-10.0', 'S101566-1002-7.0', 'S20810-25-10.5', 'S100981-1019-M3.5-W5.0', 'S20720-15'].every((s) => shape.test(s) && P.sauconyLine(L(s, '195021981190'))) && ['SAW800486-WH-S', '195017692741', 'S1093-125-10'].every((s) => !shape.test(s) && !P.sauconyLine(L(s, '195021981190'))));
 
+
+// Merrell, the same Envoy on its own host (2026-11-30).
+const mcode = (sku, upc = '195021553366') => { const r = P.merrellLine(L(sku, upc)); return r && r.code; };
+check('Merrell: J00003311-7.0 is product J00003311', mcode('J00003311-7.0') === 'J00003311');
+check('Merrell: a six digit code with a width letter, J035888W-10.5, is J035888W', mcode('J035888W-10.5') === 'J035888W');
+check('Merrell: two letters, J037503ZW-8.0, and the 8 digit form, J00004923W-9.5', mcode('J037503ZW-8.0') === 'J037503ZW' && mcode('J00004923W-9.5') === 'J00004923W');
+check('Merrell: lower case reads the same', mcode('j068442-11.0') === 'J068442');
+check('Merrell: a Saucony SKU, a bare code, junk or no barcode is not read', ['S10939-125-10.0', 'J068442', 'J0684-10.0', 'JLY-FLT2134-1-S', ''].every((s) => mcode(s) === null) && P.merrellLine(L('J068442-11.0', '')) === null);
+check('and a Merrell SKU is not read as Saucony', code('J068442-11.0') === null);
+const mg = P.merrellGroups([L('J035888W-10.0', '1', 1), L('J035888W-10.5', '2', 1), L('J068442-9.0', '3', 2)].map((l, i) => ({ ...l, upc: '19502155336' + i })));
+check('Merrell lines group by product code like Saucony', mg.length === 2 && mg[0].code === 'J035888W' && mg[0].pairs.length === 2 && mg[1].pairs[0].qty === 2);
+check('saucony.js picks the catalog by host: Merrell gets US-MERRELL-FOOT-COPY-74, Saucony keeps US-SA-AO-PERFORMANCE', /hostname\.startsWith\('merrell\.'\)/.test(src) && /key: 'merrell'.*collection: 'US-MERRELL-FOOT-COPY-74', groups: P\.merrellGroups/.test(src) && /key: 'saucony'.*collection: 'US-SA-AO-PERFORMANCE', groups: P\.sauconyGroups/.test(src) && /job\.supplier !== BRAND\.key/.test(src));
+check('the manifest, background, staff.js and late.js all know Merrell, on the same account', man.content_scripts.some((c) => c.matches.includes('https://merrell.orderwwwbrands.com/*') && same(c.js, ['common.js', 'saucony.js'])) && man.host_permissions.includes('https://merrell.orderwwwbrands.com/*') && /merrell: \{ url: 'https:\/\/merrell\.orderwwwbrands\.com\/envoy\/catalogs\?a=E&ac=193344'/.test(bg) && /'merrell'/.test(staff) && /key: 'merrell'/.test(late));
+const mshape = /\/\^J\\d\{6\}\(\\d\{2\}\)\?\[A-Z\]\{0,2\}-\\d\/i/;
+check('staff.js and late.js accept the same Merrell SKU shape as merrellLine', mshape.test(staff) && mshape.test(late) && (() => { const re2 = vm.runInNewContext(mshape.exec(late)[0]); return ['J00003311-7.0', 'J035888W-10.5', 'J037503ZW-8.0'].every((s) => re2.test(s) && mcode(s)) && ['S10939-125-10.0', 'J068442'].every((s) => !re2.test(s) && !mcode(s)); })());
+
 console.log(failures ? `\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

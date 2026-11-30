@@ -1,5 +1,7 @@
 // saucony.js, The Run House order prep, on Wolverine's Envoy B2B
-// (saucony.orderwwwbrands.com). Fixed steps, no judgement, built 2026-11-29
+// (saucony.orderwwwbrands.com, and merrell.orderwwwbrands.com since
+// 2026-11-30: the same site, the same account 193344 and the same drop ship
+// shape, so one file serves both and only BRAND below differs). Fixed steps, no judgement, built 2026-11-29
 // from the live site with the owner's OK (one test pair through the cart, one
 // test draft "RH-DRAFTER-TEST", nothing submitted):
 //
@@ -68,7 +70,12 @@
   const MAX_AGE = 15 * 60 * 1000;
   const ACCOUNT = '193344';
   const DROP_SHIP_TO = '0030477765';
-  const COLLECTION = 'US-SA-AO-PERFORMANCE';
+  // Which Envoy this is decides the catalog and how our SKU reads. Merrell's
+  // collection is the one all 23 of its drop ships in 180 days used.
+  const BRAND = location.hostname.startsWith('merrell.')
+    ? { key: 'merrell', name: 'Merrell', collection: 'US-MERRELL-FOOT-COPY-74', groups: P.merrellGroups }
+    : { key: 'saucony', name: 'Saucony', collection: 'US-SA-AO-PERFORMANCE', groups: P.sauconyGroups };
+  const COLLECTION = BRAND.collection;
   const NAME_MAX = 35;
   const ME = Math.random().toString(36).slice(2);
   const save = (job) => chrome.storage.local.set({ rhPrepJob: job });
@@ -79,7 +86,7 @@
   // ---------- Envoy's own data calls, as the page makes them ----------
   async function call(method, path, body) {
     const r = await fetch(path, { method, credentials: 'include', headers: H, body: body == null ? undefined : JSON.stringify(body) });
-    if (r.status === 401) throw new Error('Envoy says you are logged out. Log in to Saucony B2B in this Chrome, then press Draft again');
+    if (r.status === 401) throw new Error('Envoy says you are logged out. Log in to ' + BRAND.name + ' B2B in this Chrome, then press Draft again');
     if (!r.ok) throw new Error('Envoy answered ' + r.status + ' for ' + path.split('?')[0]);
     const j = await r.json();
     return j && j.data !== undefined ? j.data : j;
@@ -94,7 +101,7 @@
 
   // ---------- steps ----------
   async function fillCart(job) {
-    const groups = P.sauconyGroups(job.lines);
+    const groups = BRAND.groups(job.lines);
     const ats = await call('POST', '/api/b2b/ats/search', { collectionCode: COLLECTION, deliveryDate: tomorrow(), productCodes: groups.map((g) => g.code), customerCode: ACCOUNT });
     const missing = [], products = [], added = [];
     for (const g of groups) {
@@ -103,10 +110,10 @@
         const label = g.code + (p.variant ? ' ' + p.variant : '');
         if (!rows.length) { missing.push(label + ' (not in the At Once catalog)'); continue; }
         const upc = P.sauconyUpcMatch(p.upc, rows.map((r) => r.skuCode));
-        if (!upc) { missing.push(label + ' (Saucony has no UPC ' + p.upc + ' on this shoe)'); continue; }
+        if (!upc) { missing.push(label + ' (' + BRAND.name + ' has no UPC ' + p.upc + ' on this shoe)'); continue; }
         const row = rows.find((r) => r.skuCode === upc);
         const have = Number(row.qty) || 0;
-        if (have < p.qty) { missing.push(label + ' (Saucony has ' + have + ' now)'); continue; }
+        if (have < p.qty) { missing.push(label + ' (' + BRAND.name + ' has ' + have + ' now)'); continue; }
         products.push({ code: g.code, collectionCode: COLLECTION, distributionCenter: row.distributionCenter || 'DEFAULT-LOCATION', skuCode: upc, qty: p.qty });
         added.push(label + (p.qty > 1 ? ' x' + p.qty : ''));
       }
@@ -221,8 +228,8 @@
           return;
         }
         const c = await cart();
-        if ((c.products || []).length) throw new Error('The Saucony cart already holds ' + c.products.length + ' item(s). Order or empty them first, then press Draft again');
-        show('Checking Saucony\'s stock...');
+        if ((c.products || []).length) throw new Error('The ' + BRAND.name + ' cart already holds ' + c.products.length + ' item(s). Order or empty them first, then press Draft again');
+        show('Checking ' + BRAND.name + '\'s stock...');
         const r = await fillCart(job);
         job.missing = r.missing; job.products = r.products;
         if (!r.products.length) throw new Error('Nothing could be added: ' + r.missing.join('; '));
@@ -277,8 +284,8 @@
   async function check() {
     if (running) return;
     const { rhPrepJob: job } = await chrome.storage.local.get('rhPrepJob');
-    if (!job || job.supplier !== 'saucony') return;
-    if (Date.now() - job.at > MAX_AGE) { await chrome.storage.local.remove('rhPrepJob'); banner(['A draft request from more than 15 minutes ago was ignored. Press Draft in Saucony again.'], 'bad'); return; }
+    if (!job || job.supplier !== BRAND.key) return;
+    if (Date.now() - job.at > MAX_AGE) { await chrome.storage.local.remove('rhPrepJob'); banner(['A draft request from more than 15 minutes ago was ignored. Press Draft in ' + BRAND.name + ' again.'], 'bad'); return; }
     if (job.state === 'pending') {
       running = true;
       const j = { ...job, state: 'running', owner: ME, beat: Date.now(), step: 'start', done: [] };

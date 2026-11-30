@@ -1,9 +1,13 @@
 # Run House Order Draft (folder: order-prep)
 
 Sets up a supplier order for one dropship order, from the **Late orders** page,
-and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS** and **Saucony**.
+and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony** and **Merrell**.
 
-## Saucony (Draft in Saucony, 2026-11-29)
+## Saucony and Merrell (Draft in Saucony, 2026-11-29; Draft in Merrell, 2026-11-30)
+
+Merrell is the same Envoy on merrell.orderwwwbrands.com, the same login and account and the
+same steps; `saucony.js` serves both and only the catalog (US-MERRELL-FOOT-COPY-74) and the SKU
+reading differ (ours is Merrell's product code then the size, J035888W-10.5).
 
 Envoy (saucony.orderwwwbrands.com). One login holds two accounts and only
 **193344 THERUNHOUSE.COM** drop ships (191937 is the stores' account), so the
@@ -94,4 +98,4 @@ You must already be logged in to HOKA's B2B site in the same Chrome.
     node extensions/order-prep/test/on.mjs             # ON: our line to ON's grid, and the guard
     node extensions/order-prep/test/brooks.mjs         # Brooks: our SKU to FastTrack's grid, and the guard
     node extensions/order-prep/test/asics.mjs          # ASICS: our SKU to the basket, the state picker, and the guard
-    node extensions/order-prep/test/saucony.mjs        # Saucony: our SKU and UPC to Envoy's cart, the account, and the guard
+    node extensions/order-prep/test/saucony.mjs        # Saucony and Merrell: our SKU and UPC to Envoy's cart, the account, and the guard

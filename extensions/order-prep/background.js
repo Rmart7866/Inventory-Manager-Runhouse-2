@@ -17,6 +17,8 @@ const CARTS = {
   // Saucony (Envoy): the catalogs page ON the drop ship account, 193344. One
   // login holds two accounts and the url picks which; saucony.js checks it.
   saucony: { url: 'https://saucony.orderwwwbrands.com/envoy/catalogs?a=E&ac=193344', match: 'https://saucony.orderwwwbrands.com/*' },
+  // Merrell is the same Envoy on its own host, same account (saucony.js).
+  merrell: { url: 'https://merrell.orderwwwbrands.com/envoy/catalogs?a=E&ac=193344', match: 'https://merrell.orderwwwbrands.com/*' },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {

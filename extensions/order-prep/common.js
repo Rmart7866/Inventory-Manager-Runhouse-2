@@ -225,11 +225,23 @@
     if (!m || !/^\d{8,14}$/.test(upc)) return null;
     return { code: m[1], upc };
   }
+  // Merrell is the same Envoy, and our SKU is Merrell's own product code then
+  // the size: J00003311-7.0, J035888W-10.5, J500160Z-8.0. Measured 2026-11-30:
+  // all 2,529 Merrell variants on the store have that shape AND a 12 digit
+  // barcode, and the codes on all 23 Merrell drop ships in 180 days are the
+  // same codes (J037843, J00004923W, J035888W).
+  function merrellLine(line) {
+    const sku = String((line && line.sku) || '').trim().toUpperCase();
+    const m = /^(J\d{6}(?:\d{2})?[A-Z]{0,2})-\d/.exec(sku);
+    const upc = String((line && line.upc) || '').replace(/\D/g, '');
+    if (!m || !/^\d{8,14}$/.test(upc)) return null;
+    return { code: m[1], upc };
+  }
   // One group per product code: one stock call covers every size of it.
-  function sauconyGroups(lines) {
+  function envoyGroups(lines, read) {
     const g = new Map();
     for (const l of lines) {
-      const s = sauconyLine(l);
+      const s = read(l);
       if (!s) throw new Error((l.title || l.sku) + ' has a SKU or barcode this cannot read (' + l.sku + ' / ' + l.upc + ')');
       if (!g.has(s.code)) g.set(s.code, { code: s.code, title: l.title, pairs: [] });
       const p = g.get(s.code).pairs.find((x) => x.upc === s.upc);
@@ -237,6 +249,8 @@
     }
     return [...g.values()];
   }
+  const sauconyGroups = (lines) => envoyGroups(lines, sauconyLine);
+  const merrellGroups = (lines) => envoyGroups(lines, merrellLine);
   // Our barcode against Envoy's UPCs for THAT product: an exact match, or ours
   // with its lost leading zeros put back to 12 or 13 digits. Exactly one hit
   // or null, so a short barcode can only ever land on its own shoe.
@@ -261,5 +275,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);
