@@ -53,6 +53,15 @@
   // then timed out "waiting for" the box it was looking straight at. Here an
   // element is shown when it has a box on screen and is not hidden.
   const shown = (el) => { if (!el || !el.getClientRects().length) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  // A control by its exact text. Envoy's are a MIX: "Add Drop Ship Address"
+  // is a <button>, while Checkout, Create Order, Cancel and the drop ship
+  // form's Save are <a class="btn"> whose grey state is a "disabled" CLASS,
+  // not the disabled property. The second live run, 2026-11-29, looked for
+  // <button> inside Create Order from Cart, found none, and timed out "waiting
+  // for Create Order to light up" with the name typed and the link lit.
+  const enabled = (e) => !e.disabled && !e.classList.contains('disabled') && e.getAttribute('aria-disabled') !== 'true';
+  const control = (scope, re) => [...(scope || document).querySelectorAll('button, a, [role="button"]')].find((e) => shown(e) && re.test((e.innerText || '').trim()) && enabled(e)) || null;
+  const box = (re) => [...document.querySelectorAll('.modal')].find((m) => shown(m) && re.test(m.innerText)) || null;
   const MAX_AGE = 15 * 60 * 1000;
   const ACCOUNT = '193344';
   const DROP_SHIP_TO = '0030477765';
@@ -104,10 +113,10 @@
 
   async function createDraft(po) {
     safeClick(await waitFor(() => { const e = document.getElementById('cart-header-action-button'); return shown(e) ? e : null; }, 20000, 'the cart button'), 'the cart button');
-    const checkout = await waitFor(() => [...document.querySelectorAll('button, a')].find((b) => shown(b) && /^checkout$/i.test(b.innerText.trim()) && !b.disabled), 20000, 'Checkout in the cart');
+    const checkout = await waitFor(() => control(document, /^checkout$/i), 20000, 'Checkout in the cart');
     await sleep(1500);
     safeClick(checkout, 'Checkout');
-    const modal = await waitFor(() => [...document.querySelectorAll('.modal')].find((m) => shown(m) && /Create Order from Cart/.test(m.innerText)), 15000, 'Create Order from Cart');
+    const modal = await waitFor(() => box(/Create Order from Cart/), 15000, 'Create Order from Cart');
     await sleep(800);
     const name = modal.querySelector('input.Input');
     if (!name) throw new Error('Could not find the Order Name box');
@@ -117,7 +126,7 @@
     if (!modal.innerText.includes(DROP_SHIP_TO)) throw new Error('Ship To is not ' + DROP_SHIP_TO + ' (the drop ship account default); check the account and press Create Order by hand');
     const asap = modal.querySelector('#ASAP');
     if (asap && !asap.checked) throw new Error('"Ship products as soon as possible" is not picked; pick it and press Create Order by hand');
-    const btn = await waitFor(() => [...modal.querySelectorAll('button')].find((b) => /create order/i.test(b.innerText) && !b.disabled), 8000, 'Create Order to light up');
+    const btn = await waitFor(() => control(modal, /^create order$/i), 8000, 'Create Order to light up');
     safeClick(btn, 'Create Order');
   }
 
@@ -131,7 +140,7 @@
   }
 
   async function pickZip(code, zip) {
-    const modal = await waitFor(() => [...document.querySelectorAll('.modal')].find((m) => shown(m) && /Add a Drop Ship Address/.test(m.innerText)), 8000, 'the drop ship form');
+    const modal = await waitFor(() => box(/Add a Drop Ship Address/), 8000, 'the drop ship form');
     const input = modal.querySelector('input[id^="react-select-"]');
     if (!input) throw new Error('Could not find the Zip box');
     // Typed, not set, and NOT blurred: the list closes on blur. Envoy searches
@@ -149,7 +158,7 @@
   async function dropShip(job) {
     const a = job.address;
     const code = job.shipment;
-    safeClick(await waitFor(() => [...document.querySelectorAll('button')].find((b) => shown(b) && b.innerText.trim() === 'Add Drop Ship Address'), 20000, 'Add Drop Ship Address'), 'Add Drop Ship Address');
+    safeClick(await waitFor(() => control(document, /^Add Drop Ship Address$/), 20000, 'Add Drop Ship Address'), 'Add Drop Ship Address');
     await waitFor(() => shown(document.getElementById('drop-ship-name-' + code)), 8000, 'the drop ship form');
     await sleep(600);
     const want = {
@@ -164,8 +173,8 @@
     const state = (el('state') && el('state').value) || '';
     if (state.toUpperCase() !== String(a.state || '').toUpperCase()) throw new Error('Envoy puts zip ' + zip5(a.zip) + ' in ' + state + ', the order says ' + a.state + '; check the address and press Save by hand');
     const city = (el('city') && el('city').value) || '';
-    const modal = [...document.querySelectorAll('.modal')].find((m) => shown(m) && /Add a Drop Ship Address/.test(m.innerText));
-    const saveBtn = await waitFor(() => [...modal.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Save' && !b.disabled), 8000, 'Save to light up (check the address fields)');
+    const modal = box(/Add a Drop Ship Address/);
+    const saveBtn = await waitFor(() => control(modal, /^Save$/), 8000, 'Save to light up (check the address fields)');
     safeClick(saveBtn, 'Save');
     await waitFor(() => !shown(el('name')), 10000, 'the drop ship form to close');
     // Read it back from Envoy. The form may keep it on the page until the
@@ -178,7 +187,7 @@
     await sleep(2000);
     let sa = await kept();
     if (!sa) {
-      const next = [...document.querySelectorAll('button')].find((b) => shown(b) && b.innerText.trim() === 'Next');
+      const next = control(document, /^Next$/);
       if (next) { safeClick(next, 'Next'); await sleep(3000); sa = await kept(); }
     }
     if (!sa) throw new Error('Envoy did not keep the drop ship address; add it by hand on the order header');
@@ -224,7 +233,7 @@
         job.orderId = id;
         // "Clear Cart?" is answered No: the cart is emptied below, and only
         // once the draft is known to hold every pair.
-        const no = await waitFor(() => [...document.querySelectorAll('.modal button')].find((b) => shown(b) && b.innerText.trim() === 'No'), 8000, 'the Clear Cart question').catch(() => null);
+        const no = await waitFor(() => { const m = box(/clear your cart/i); return m && control(m, /^No$/); }, 8000, 'the Clear Cart question').catch(() => null);
         if (no) { safeClick(no, 'No'); await sleep(800); }
         const o = await order(id);
         if (o.customerCode !== ACCOUNT || o.status !== 'DRAFT') throw new Error('The new draft is not a ' + ACCOUNT + ' draft; check it by hand');

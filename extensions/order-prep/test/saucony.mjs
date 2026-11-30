@@ -53,6 +53,7 @@ check('its writes are the cart save and the ATS and order reads, nothing else by
 check('the cart is emptied only after the draft is checked to hold every pair', src.indexOf('sameItems(o, job.products)') > 0 && src.indexOf('sameItems(o, job.products)') < src.indexOf('products: [] }'));
 check('the drop ship address is read back from Envoy, not trusted from the page', /isDropShip/.test(src) && /await order\(job\.orderId\)/.test(src));
 check('Envoy\'s pop-ups are fixed, so nothing in saucony.js uses the offsetParent visible() (the first live run timed out on it)', !/\bvisible\(/.test(src) && !/filter\(visible\)/.test(src) && /const shown = /.test(src) && !/offsetParent/.test(src));
+check('controls are found as button OR link, greyed by a "disabled" class too (Create Order and Save are links)', /querySelectorAll\('button, a, \[role="button"\]'\)/.test(src) && /classList\.contains\('disabled'\)/.test(src) && !/querySelectorAll\('button'\)/.test(src) && !/\.modal button/.test(src) && /control\(modal, \/\^create order\$\/i\)/.test(src) && /control\(modal, \/\^Save\$\/\)/.test(src));
 check('the drop ship name is cut to Envoy\'s 35 characters', /NAME_MAX = 35/.test(src));
 check('a zip Envoy places in another state stops the draft', /Envoy puts zip/.test(src));
 
