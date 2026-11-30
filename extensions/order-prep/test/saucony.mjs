@@ -52,6 +52,7 @@ check('it refuses an international order or one with no address, before touching
 check('its writes are the cart save and the ATS and order reads, nothing else by API', (src.match(/call\('(POST|PUT|PATCH|DELETE)'/g) || []).sort().join() === "call('POST',call('PUT'" && /\/api\/b2b\/ats\/search/.test(src));
 check('the cart is emptied only after the draft is checked to hold every pair', src.indexOf('sameItems(o, job.products)') > 0 && src.indexOf('sameItems(o, job.products)') < src.indexOf('products: [] }'));
 check('the drop ship address is read back from Envoy, not trusted from the page', /isDropShip/.test(src) && /await order\(job\.orderId\)/.test(src));
+check('Envoy\'s pop-ups are fixed, so nothing in saucony.js uses the offsetParent visible() (the first live run timed out on it)', !/\bvisible\(/.test(src) && !/filter\(visible\)/.test(src) && /const shown = /.test(src) && !/offsetParent/.test(src));
 check('the drop ship name is cut to Envoy\'s 35 characters', /NAME_MAX = 35/.test(src));
 check('a zip Envoy places in another state stops the draft', /Envoy puts zip/.test(src));
 
