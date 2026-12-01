@@ -19,6 +19,9 @@ const CARTS = {
   saucony: { url: 'https://saucony.orderwwwbrands.com/envoy/catalogs?a=E&ac=193344', match: 'https://saucony.orderwwwbrands.com/*' },
   // Merrell is the same Envoy on its own host, same account (saucony.js).
   merrell: { url: 'https://merrell.orderwwwbrands.com/envoy/catalogs?a=E&ac=193344', match: 'https://merrell.orderwwwbrands.com/*' },
+  // New Balance (Elastic Suite): the home page; newbalance.js starts a new
+  // Consumer Drop Ship order from there itself.
+  newbalance: { url: 'https://newbalanceus.elasticsuite.com/', match: 'https://newbalanceus.elasticsuite.com/*' },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {

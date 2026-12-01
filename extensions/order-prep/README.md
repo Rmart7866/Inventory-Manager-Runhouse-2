@@ -1,7 +1,25 @@
 # Run House Order Draft (folder: order-prep)
 
 Sets up a supplier order for one dropship order, from the **Late orders** page,
-and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony** and **Merrell**.
+and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony**, **Merrell** and **New Balance**.
+
+## New Balance (Draft in New Balance, 2026-12-01)
+
+Elastic Suite (newbalanceus.elasticsuite.com), account 0241523T, the
+**Consumer Drop Ship - CDS ASAP** catalog every NB drop ship used. Our NB SKU is
+New Balance's own size key ("W1540BK4 D  10": colour, width, size), and each box
+on the drop ship grid carries that key, so a size is found by its key, never by
+position.
+
+1. refuses an international order (Elastic ships domestic only) or one with no address;
+2. Menu, New Order, then the Consumer Drop Ship catalog: a NEW order, which must be empty;
+3. per colour, searches the colour code and types each pair into the box with its key;
+   a size with no box, or more than New Balance has, is listed, not guessed;
+4. Proceed to Checkout twice, which saves the order as a draft;
+5. Drop Ship Address, Add: the customer's name and address, Save (and Save again when
+   Elastic says it cannot match the address, which it asks for on a confirmed address);
+6. the PO into PO#, then Menu, Save; reads the draft back from New Balance;
+7. **stops**: you press Place Order yourself.
 
 ## Apparel (2026-11-30)
 
@@ -106,4 +124,5 @@ You must already be logged in to HOKA's B2B site in the same Chrome.
     node extensions/order-prep/test/on.mjs             # ON: our line to ON's grid, and the guard
     node extensions/order-prep/test/brooks.mjs         # Brooks: our SKU to FastTrack's grid, and the guard
     node extensions/order-prep/test/asics.mjs          # ASICS: our SKU to the basket, the state picker, and the guard
+    node extensions/order-prep/test/newbalance.mjs     # New Balance: our SKU is NB's size key, the account, and the guard
     node extensions/order-prep/test/saucony.mjs        # Saucony and Merrell: our SKU and UPC to Envoy's cart, the account, and the guard

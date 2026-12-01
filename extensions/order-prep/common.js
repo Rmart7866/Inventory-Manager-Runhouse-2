@@ -290,6 +290,34 @@
   // ASICS' "Sales District" is a search list. Its spelling is not known for
   // every state, so an option matches by the two letter code as a whole word
   // ("MA", "MA - Massachusetts") or by the full name; anything else is no match.
+  // ---------- New Balance (Elastic Suite): our SKU IS New Balance's size key ----------
+  // NB names every size "<colour> <width> <size>" padded to fixed columns:
+  // the colour to 9, the width to 3, then the size, "GR740BM  M  07",
+  // "W1540BK4 D  10", "W1540BK4 2E 075". The Consumer Drop Ship grid carries
+  // exactly that on each box (data-testid "product-card-quantity-input-<key>")
+  // and our NB SKUs were written in the same form, so a line is found by its
+  // own key, never by position. Measured 2026-12-01: 12,713 NB variants on the
+  // store, the large majority in this shape; an older shape (MMORAG4) or no
+  // SKU at all returns null and is refused, never guessed.
+  function nbLine(line) {
+    const s = String((line && line.sku) || '').trim().toUpperCase();
+    const m = /^([A-Z0-9]{5,9})\s+([A-Z0-9]{1,3})\s+([0-9]{2,4})$/.exec(s);
+    if (!m) return null;
+    return { colour: m[1], width: m[2], size: m[3], key: m[1].padEnd(9) + m[2].padEnd(3) + m[3] };
+  }
+  // One group per colour code: one search on the grid covers every size of it.
+  function nbGroups(lines) {
+    const g = new Map();
+    for (const l of lines) {
+      const n = nbLine(l);
+      if (!n) throw new Error((l.title || l.sku) + ' has a SKU this cannot read as a New Balance size (' + l.sku + ')');
+      if (!g.has(n.colour)) g.set(n.colour, { colour: n.colour, title: l.title, pairs: [] });
+      const p = g.get(n.colour).pairs.find((x) => x.key === n.key);
+      if (p) p.qty += l.qty; else g.get(n.colour).pairs.push({ key: n.key, qty: l.qty, title: l.title, variant: l.variant || '' });
+    }
+    return [...g.values()];
+  }
+
   const US_STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico' };
   function stateMatches(optionText, code) {
     const c = String(code || '').toUpperCase(), name = US_STATES[c];
@@ -300,5 +328,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, nbLine, nbGroups, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);
