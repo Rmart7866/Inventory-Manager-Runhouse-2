@@ -17,8 +17,6 @@
 // House style: no em dashes. Use commas, periods, or the word "to".
 
 var SalesReport = {
-    MARGIN: 0.30,          // owner's stated low estimate, shown as a guide only
-
     open: function () {
         var self = this;
         this._injectCss();
@@ -111,7 +109,6 @@ var SalesReport = {
         html += '<div class="sr-cards">';
         html += this._card('Pairs', (d.totals.pairs || 0).toLocaleString(), '');
         html += this._card('Revenue', this._money(d.totals.revenue), '');
-        html += this._card('At ' + Math.round(this.MARGIN * 100) + '% margin', this._money(d.totals.revenue * this.MARGIN), 'your low estimate');
         html += '</div>';
 
         if (weeks.length >= 2) {
@@ -150,22 +147,10 @@ var SalesReport = {
         });
         html += '</table>';
 
-        // What was NOT counted, said out loud. A number that quietly excludes
-        // things is worse than one that shows its workings.
-        html += '<div class="sr-foot">';
-        html += '<div><strong>Dropship means</strong> ' + d.definition + '.</div>';
-        html += '<div>Scanned ' + d.scanned.orders + ' orders since ' + since + ': ' +
-                d.scanned.online + ' online, ' + d.scanned.posExcluded + ' point of sale excluded, ' +
-                d.scanned.cancelledOrTest + ' cancelled or test.</div>';
-        if ((d.excludedByLocation || []).length) {
-            html += '<div>Online supplier footwear shipped from elsewhere, NOT counted as dropship: ' +
-                (d.excludedByLocation.map(function (x) {
-                    return x.location + ' ' + x.pairs + 'pr ' + self._money(x.revenue);
-                }).join(', ')) + '.</div>';
-        }
-        html += '<div>Refunds are not deducted. The margin figure is a flat ' +
-                Math.round(this.MARGIN * 100) + '% estimate, not real cost data.</div>';
-        html += '</div>';
+        // One line on what counts. The scan counts, the excluded locations
+        // and a flat-percentage margin guess were removed 2026-12-02 (owner):
+        // diagnostics and an estimate, not figures staff act on.
+        html += '<div class="sr-foot"><div><strong>Dropship means</strong> ' + d.definition + '. Refunds are not deducted.</div></div>';
 
         document.getElementById('sr-body').innerHTML = html;
     },
