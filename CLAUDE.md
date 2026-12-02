@@ -2014,6 +2014,17 @@ to the contact form email only if that save fails. Staff work them in
   (no back photos). The borrowed Sport-Tek tank spots sat over ASICS's own
   mark, so the singlets carry spots of their own. No stock check (ASICS is
   not a distributor the page can ask).
+  2026-12-02: 17 ASICS team garments, 31 colours (Silver and Metarun Legend
+  jackets, fleece hoodie and crew, Nagino sweat top, Metarun and Road singlets,
+  tank, crop, SS tops, Seamless LS), STAFF SIDE ONLY, at ASICS SRP (the main
+  colour's where a style's colours differ): `trh-builder-catalog-781b3acd80.json`,
+  185 styles. ASICS publishes NO flat apparel photos (every name tried is on a
+  model), so these are ON-MODEL shots, owner's call, trimmed and 420 px tall.
+  ASICS's own mark sits on the wearer's left chest, so the left chest spot is
+  the wearer's RIGHT and the centre spot sits below the mark; full zips are left
+  chest only, like every jacket here. Two codes on the owner's list were wrong
+  and were corrected against ASICS: W Silver Jacket Morganite is 702, W Road SS
+  Top Cobalt Burst is 400.
 - **A proof is OPTIONAL (owner, 2026-11-23, same day it was required)**:
   Build no longer waits on the proof or the customer's approval. Both are
   still recorded and shown (`approvedForBuild` in teamreq.js reports it on
