@@ -30,7 +30,9 @@ check('and allows what Elastic needs: Proceed to Checkout, Add, Save, Got it, Ne
 const src = fs.readFileSync(new URL('../newbalance.js', import.meta.url), 'utf8').replace(/\/\/[^\n]*/g, '');
 check('newbalance.js presses through one guarded press(), never a bare .click() on a control', (src.match(/\.click\(\)/g) || []).length === 1 && /tile\.click\(\)/.test(src) && /FORBIDDEN\.test\(text\)/.test(src));
 check('it never names Place Order as something to press', !/['"\/]\^?Place/.test(src));
-check('it works only where the login reaches account 0241523T', /const ACCOUNT = '0241523T'/.test(src) && /cust\.includes\(ACCOUNT\)/.test(src));
+check('it works only on the store account 0241523', /const ACCOUNT = '0241523';/.test(src) && /cust\.includes\(ACCOUNT\)/.test(src));
+check('it refuses the TEAM account before touching anything', /TEAM\.test\(c\.number\)/.test(src) && src.indexOf('TEAM.test(c.number)') < src.indexOf('await newOrder()'));
+check('the TEAM rule catches the real TEAM name and spares the store', /TEAM|^0241523T$/i.test('THE RUN HOUSE STORE LLC - TEAM - 0241523T') && !/TEAM|^0241523T$/i.test('THE RUN HOUSE STORE LLC - 0241523') && !/TEAM|^0241523T$/i.test('0241523'));
 check('only on the Consumer Drop Ship catalog, and the new order must be empty', /const CATALOG = 'Consumer Drop Ship - CDS ASAP'/.test(src) && /h\.number \|\| h\.units !== 0 \|\| !h\.cds/.test(src));
 check('it refuses an international order or one with no address, before anything', src.indexOf('job.international || !job.address') > 0 && src.indexOf('job.international || !job.address') < src.indexOf('await newOrder()'));
 check('a grid box is found by its key, and more than the box max is never typed', /product-card-quantity-input-' \+ k/.test(src) && /have < p\.qty/.test(src));

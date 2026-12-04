@@ -3,8 +3,11 @@
 // from the live site with the owner's OK (one test draft "RH-DRAFTER-TEST",
 // order 870313, never placed; every step below was run in code on it first):
 //
-//   1. the login must reach account 0241523T, and the order must have a US
-//      address (Elastic says "Domestic shipping only");
+//   1. the login must be on the STORE account 0241523, never TEAM 0241523T,
+//      and the order must have a US address (Elastic says "Domestic shipping
+//      only"). One NB login reaches both accounts and Elastic remembers the
+//      last one picked under "Switch accounts"; the two drop ship catalogs
+//      differ (found 2026-12-03), so a TEAM draft is the wrong account's order;
 //   2. Menu, New Order, then the "Consumer Drop Ship - CDS ASAP" catalog (the
 //      one every NB drop ship used): a NEW order, which must be empty;
 //   3. per colour: search the colour code, then type each pair into the box
@@ -20,7 +23,7 @@
 //   8. STOP. Place Order is a person's.
 //
 // What the live site showed, 2026-12-01:
-//   GET /api/customers                 { results: [{ number: "0241523T" }] }
+//   GET /api/customers                 { results: [{ number, name }] }, the account now picked
 //   GET /api/orders                    { orders: [{ _id, number, state, catalog_name, po_numbers }] }
 //   GET /api/documents/<id>            { state, catalog_key "NBCDS", customer, total_quantity,
 //        pages: [{ purchase_order, drop_ship_address { name, address1, address2,
@@ -44,7 +47,8 @@
 (function () {
   const P = window.RHPrep;
   const { sleep, waitFor, esc, banner, FORBIDDEN } = P;
-  const ACCOUNT = '0241523T';
+  const ACCOUNT = '0241523';
+  const TEAM = /TEAM|^0241523T$/i;
   const CATALOG = 'Consumer Drop Ship - CDS ASAP';
   const CATALOG_KEY = 'NBCDS';
   const NAME_MAX = 35;
@@ -215,8 +219,10 @@
       if (job.international || !job.address) throw new Error(job.international ? 'This order ships outside the US. New Balance drop ships domestic only, so order it by hand' : 'The order has no shipping address to drop ship to');
       const groups = P.nbGroups(job.lines);
       await sleep(1500);
-      const cust = ((await api('/api/customers')).results || []).map((c) => c.number);
-      if (!cust.includes(ACCOUNT)) throw new Error('This New Balance login does not reach account ' + ACCOUNT);
+      const accts = (await api('/api/customers')).results || [];
+      const cust = accts.map((c) => c.number);
+      if (accts.some((c) => TEAM.test(c.number) || TEAM.test(c.name || ''))) throw new Error('New Balance is on the TEAM account. Use Switch accounts to THE RUN HOUSE STORE LLC - ' + ACCOUNT + ', then press Draft again; nothing was changed');
+      if (!cust.includes(ACCOUNT)) throw new Error('This New Balance login is not on the store account ' + ACCOUNT + '. Use Switch accounts, then press Draft again; nothing was changed');
       const before = ((await api('/api/orders')).orders || []).map((o) => o._id);
       show('Starting a new ' + esc(CATALOG) + ' order...');
       await newOrder();
