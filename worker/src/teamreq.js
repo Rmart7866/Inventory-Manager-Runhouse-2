@@ -388,8 +388,11 @@ export async function listRequests(env) {
 // page, only appended to by the code paths that own them.
 // What the customer actually approves. Cost is left out on purpose: it is
 // ours, it is never shown to them, and changing it changes nothing they saw.
+// An extra logo charge: dollars and cents, never negative.
+function money(v) { return Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : 0; }
+
 function itemSig(it) {
-  return [it.style, it.colors, it.sizes, it.price, it.placement, it.boxes, it.logo, it.logo2, it.logoBy, it.second_logo, it.names || null, it.boxes2 && Object.keys(it.boxes2).length ? it.boxes2 : null];
+  return [it.style, it.colors, it.sizes, it.price, it.placement, it.boxes, it.logo, it.logo2, it.logoBy, it.second_logo, it.names || null, it.boxes2 && Object.keys(it.boxes2).length ? it.boxes2 : null, money(it.charge2), it.more && it.more.length ? it.more : null];
 }
 
 // REVERT TO THE CUSTOMER'S REQUEST (owner, 2026-11-23). The customer's
@@ -500,6 +503,16 @@ export function applyPatch(rec, patch) {
         boxes2: it.boxes2 && typeof it.boxes2 === 'object' ? it.boxes2 : {},
         logo: String(it.logo || 'auto'),
         logo2: String(it.logo2 || 'auto'),
+        // Extra logo charges and the logos after the second (owner,
+        // 2026-12-10). Spots are the builder catalog's names, at most six.
+        charge2: money(it.charge2),
+        more: Array.isArray(it.more) ? it.more.filter((m) => m && typeof m.at === 'string' && m.at).slice(0, 6).map((m) => ({
+          at: m.at.slice(0, 40),
+          logo: String(m.logo || 'auto').slice(0, 40),
+          boxes: m.boxes && typeof m.boxes === 'object' ? m.boxes : {},
+          by: m.by && typeof m.by === 'object' ? m.by : {},
+          charge: money(m.charge),
+        })) : [],
         logoBy: it.logoBy && typeof it.logoBy === 'object' ? it.logoBy : {},
         cost: Number(it.cost) > 0 ? Math.round(Number(it.cost) * 100) / 100 : 0,
         names: cleanNames(it.names),

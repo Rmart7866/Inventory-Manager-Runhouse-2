@@ -122,5 +122,33 @@ eq('and plain "Athletic Royal" is not taken for it', pick(mk(['Athletic Royal', 
 eq('two SanMar colours fit: no guess', pick(mk(['TrNv/Wht', 'TrNv/White']), 'True Navy/ White'), null);
 eq('an exact match still wins', pick({ alias: { navy: 'Navy' }, colors: { Navy: { n: 'Navy' }, Nvy: { n: 'Nvy' } } }, 'Navy'), 'Navy');
 
+console.log('\nMore than one extra logo, and an optional charge (2026-12-10)');
+{
+  // PC380's real catalog locations.
+  const P = { s: 'PC380', loc: { 'Back': ['b', [0.3, 0.1005, 0.4, 0.32]], 'Back neck': ['b', [0.4194, 0.065, 0.14, 0.07]], 'Sleeve': ['f', [0.8362, 0.3151, 0.0931, 0.0918]] } };
+  const old = { second_logo: 'Back', boxes2: {}, logo2: 'auto', logoBy: {}, price: 25 };
+  eq('a store saved before this reads exactly as it did', U.locsOf(old, P, null, 'Navy').map((l) => [l.name, l.which]), [['Back', 'x']]);
+  eq('loc2 still answers for the second logo', U.loc2(old, P, null, 'Navy').box, [0.3, 0.1005, 0.4, 0.32]);
+  eq('an old store has no logo charge, price unchanged', [U.logoCharges(old), U.sellPrice(old)], [0, 25]);
+  const it = { second_logo: 'Back', charge2: 0, price: 25, logoBy: {}, more: [{ at: 'Back neck', logo: 'auto', boxes: {}, by: {}, charge: 0 }, { at: 'Sleeve', logo: 'auto', boxes: {}, by: {}, charge: 0 }, { at: 'Right sleeve', logo: 'auto', boxes: {}, by: {}, charge: 0 }] };
+  const ls = U.locsOf(it, P, null, 'Navy');
+  eq('four extra logos, in the order added', ls.map((l) => l.name), ['Back', 'Back neck', 'Sleeve', 'Right sleeve']);
+  eq('two on the back photo, two on the front', ls.map((l) => l.side).join(''), 'bbff');
+  eq('the right sleeve mirrors the catalog sleeve across the photo', ls[3].box.map((v) => Math.round(v * 10000) / 10000), [0.0707, 0.3151, 0.0931, 0.0918]);
+  eq('the extra spots offered: the catalog three plus the other sleeve', U.extraSpots(P), ['Back', 'Back neck', 'Sleeve', 'Right sleeve']);
+  eq('no charge unless one is set: the price is the garment price', U.sellPrice(it), 25);
+  it.charge2 = 3; it.more[1].charge = 2.5;
+  eq('charges add to what every unit sells for', [U.logoCharges(it), U.sellPrice(it)], [5.5, 30.5]);
+  eq('no garment price means no price, charge or not', U.sellPrice({ second_logo: 'Back', charge2: 3 }), 0);
+  eq('a negative or junk charge counts as none', U.logoCharges({ second_logo: 'Back', charge2: -4, more: [{ at: 'Sleeve', charge: 'x' }] }), 0);
+  // Each extra logo's own picks and moves stay with it.
+  const L = { main: { samples: [[255, 255, 255]] }, dark: { samples: [[0, 0, 0]] } };
+  it.more[0].by = { Navy: 'dark' }; it.more[0].boxes = { '*': [0.1, 0.1, 0.2, 0.1] };
+  eq('a later logo uses its own per colour pick', U.resolveLogo(it, 'Navy', 'm0', L, '#000080'), 'dark');
+  eq('and its own fixed pick on other colours', (it.more[1].logo = 'main', U.resolveLogo(it, 'Red', 'm1', L, '#ff0000')), 'main');
+  eq('and its own move', U.locOf(it, P, null, 'Navy', 'm0').box, [0.1, 0.1, 0.2, 0.1]);
+  eq('a spot the garment does not have is skipped, never guessed', U.locsOf({ more: [{ at: 'Back' }] }, { loc: { Sleeve: ['f', [0, 0, 1, 1]] } }, null, 'X'), []);
+}
+
 console.log(failures ? `\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

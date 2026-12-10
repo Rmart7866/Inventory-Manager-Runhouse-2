@@ -244,17 +244,76 @@ var TeamReqUtils = {
     // The second logo the customer added (back, back neck or sleeve), from
     // the catalog's own locations: side 'f' prints on the front photo, 'b' on
     // the back photo.
-    loc2: function (item, p, tpl, color) {
-        var name = item && item.second_logo, l = name && p && p.loc && p.loc[name];
+    loc2: function (item, p, tpl, color) { return this.locOf(item, p, tpl, color, 'x'); },
+
+    // MORE THAN ONE EXTRA LOGO (owner, 2026-12-10: "more than one logo per
+    // item with no additional charge", staff side). The second logo keeps its
+    // original fields (second_logo, logo2, boxes2, logoBy[colour].x) so every
+    // store saved before this reads exactly as it did. Each further logo is an
+    // entry of item.more, { at, logo, boxes, by }, carrying its OWN per colour
+    // picks (by) and moves (boxes), so removing one cannot shift another's.
+    // which: 'x' is the second logo, 'm0', 'm1' ... the entries of more.
+    extrasOf: function (item) {
+        var out = [];
+        if (item && item.second_logo) out.push({ which: 'x', at: item.second_logo });
+        ((item && item.more) || []).forEach(function (m, j) { if (m && m.at) out.push({ which: 'm' + j, at: m.at }); });
+        return out;
+    },
+    moreOf: function (item, which) {
+        var m = /^m(\d+)$/.exec(which || '');
+        return m && item && item.more ? item.more[Number(m[1])] || null : null;
+    },
+    // The spots an extra logo can go: the catalog's own (Back, Back neck,
+    // Sleeve), plus the other sleeve, mirrored, wherever the catalog has one.
+    // The catalog's "Sleeve" is the wearer's LEFT, on the right of the front
+    // photo, the same spot a left sleeve name uses.
+    extraSpots: function (p) {
+        var ks = Object.keys((p && p.loc) || {});
+        if (p && p.loc && p.loc.Sleeve) ks.push('Right sleeve');
+        return ks;
+    },
+    mirror: function (b) { if (!b) return b; var m = [Math.max(0, 1 - b[0] - b[2]), b[1], b[2], b[3]]; if (b[4]) m.push(-b[4]); return m; },
+    // One extra logo: where it prints, on which photo, for this colour.
+    locOf: function (item, p, tpl, color, which) {
+        var m = which === 'x' ? null : this.moreOf(item, which);
+        var name = which === 'x' ? item && item.second_logo : m && m.at;
+        if (!name || !p || !p.loc) return null;
+        var right = name === 'Right sleeve', l = p.loc[right ? 'Sleeve' : name];
         if (!l) return null;
         // Most specific first: this colour's own spot, then where this store
-        // moved it for every colour ("Move" on the second logo row,
-        // item.boxes2), then a box staff changed for the style on the
-        // Placements tab, then the catalog's.
-        var z = { 'Back': 'bk', 'Back neck': 'bn', 'Sleeve': 'sl' }[name];
-        var own = item.boxes2 && ((color && item.boxes2[color]) || item.boxes2['*']);
-        var box = own || (z && tpl && tpl[z] ? tpl[z] : l[1]);
-        return { name: name, side: l[0], box: box };
+        // moved it for every colour ("Move" on that logo's row), then a box
+        // staff changed for the style on the Placements tab, then the catalog's.
+        var z = { 'Back': 'bk', 'Back neck': 'bn', 'Sleeve': 'sl', 'Right sleeve': 'sl' }[name];
+        var bx = which === 'x' ? item.boxes2 : m.boxes;
+        var own = bx && ((color && bx[color]) || bx['*']);
+        var base = z && tpl && tpl[z] ? tpl[z] : l[1];
+        return { name: name, side: l[0], box: own || (right ? this.mirror(base) : base), which: which };
+    },
+    // AN EXTRA LOGO MAY CARRY A CHARGE, and by default carries none (owner,
+    // 2026-12-10, two separate asks: extra logos at no charge, and a charge
+    // when staff want one). The second logo's is item.charge2, each later
+    // one's is more[j].charge. It is FIXED, not a buyer's choice like a name:
+    // the logo prints on every unit of that product, so the charge is part of
+    // what every unit sells for. item.price stays the garment's own price and
+    // the store sells at price plus charges, so removing a logo takes its
+    // charge with it.
+    chargeOf: function (item, which) {
+        var v = which === 'x' ? item && item.charge2 : (this.moreOf(item, which) || {}).charge;
+        return Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : 0;
+    },
+    logoCharges: function (item) {
+        var self = this;
+        return this.extrasOf(item).reduce(function (t, e) { return t + self.chargeOf(item, e.which); }, 0);
+    },
+    sellPrice: function (item) {
+        var p = Number(item && item.price) || 0;
+        return p > 0 ? Math.round((p + this.logoCharges(item)) * 100) / 100 : 0;
+    },
+
+    // Every extra logo on this item and colour, in the order staff added them.
+    locsOf: function (item, p, tpl, color) {
+        var self = this;
+        return this.extrasOf(item).map(function (e) { return self.locOf(item, p, tpl, color, e.which); }).filter(Boolean);
     },
 
     // How well a logo shows on a garment colour, 0 to 1: the mean colour
@@ -284,8 +343,15 @@ var TeamReqUtils = {
 
     // Which logo goes on this colour. The customer's per colour pick first,
     // then the item's fixed choice, then whichever shows best. which: 'f' for
-    // the front logo, 'x' for the second.
+    // the front logo, 'x' for the second, 'm0', 'm1' ... for the ones after.
     resolveLogo: function (item, color, which, logos, hex) {
+        var m = which && which.charAt(0) === 'm' ? this.moreOf(item, which) : null;
+        if (m) {
+            var mp = m.by && m.by[color];
+            if (mp && logos[mp]) return mp;
+            if (m.logo && m.logo !== 'auto' && logos[m.logo]) return m.logo;
+            return this.autoKey(logos, hex);
+        }
         var by = (item && item.logoBy && item.logoBy[color]) || {};
         var pick = which === 'x' ? by.x : by.f;
         if (pick && logos[pick]) return pick;

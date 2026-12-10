@@ -19,6 +19,16 @@ import { readRec, writeRec, log, LOGO_PREFIX, PLACE_KEY, contactOf } from './tea
 
 const RATE_PER_HOUR = 30;
 
+// The garment price plus every extra logo charge (team-request-utils.js
+// sellPrice, which the browser uses for the build and the PDF).
+function sellPrice(it) {
+  const m = (v) => (Number(v) > 0 ? Number(v) : 0);
+  const p = m(it.price);
+  if (!p) return 0;
+  const extra = (it.second_logo ? m(it.charge2) : 0) + (it.more || []).reduce((t, x) => t + (x && x.at ? m(x.charge) : 0), 0);
+  return Math.round((p + extra) * 100) / 100;
+}
+
 function token() {
   const b = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -69,9 +79,10 @@ export function proofView(rec) {
     contactName: String(contactOf(rec).name || '').split(/\s+/)[0] || '',
     logos,
     items: (w.items || []).map((it) => ({
-      style: it.style, colors: it.colors, sizes: it.sizes, price: it.price,
+      // What the customer pays per unit: the garment plus any extra logo charge.
+      style: it.style, colors: it.colors, sizes: it.sizes, price: sellPrice(it),
       placement: it.placement, boxes: it.boxes, boxes2: it.boxes2, logo: it.logo, logo2: it.logo2, logoBy: it.logoBy,
-      second_logo: it.second_logo,
+      second_logo: it.second_logo, more: (it.more || []).map((m) => ({ at: m.at, logo: m.logo, boxes: m.boxes, by: m.by })),
       // Offered names: what each buyer pays extra and where it prints.
       names: it.names && it.names.on ? { price: it.names.price, where: it.names.where, color: it.names.color || '#ffffff' } : null,
     })),

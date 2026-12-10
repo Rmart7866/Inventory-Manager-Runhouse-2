@@ -366,9 +366,11 @@ var TR = {
         if (!same(it.colors, o.colors)) d.push('colours');
         if (Number(it.price) !== Number(o.price)) d.push('price');
         if (String(it.placement || '') !== String(o.placement || '')) d.push('logo spot');
-        if (String(it.second_logo || '') !== String(o.second_logo || '')) d.push('second logo');
+        var spots = function (x) { return TR.U.extrasOf(x).map(function (e) { return e.at; }).join('|'); };
+        if (spots(it) !== spots(o)) d.push(TR.U.extrasOf(it).length > 1 ? 'extra logos' : 'second logo');
+        if (TR.U.logoCharges(it) !== TR.U.logoCharges(o)) d.push('logo charge');
         if (it.boxes && Object.keys(it.boxes).length) d.push('logo moved');
-        if (it.boxes2 && Object.keys(it.boxes2).length) d.push('second logo moved');
+        if ((it.boxes2 && Object.keys(it.boxes2).length) || (it.more || []).some(function (m) { return m.boxes && Object.keys(m.boxes).length; })) d.push('extra logo moved');
         var on = !!(it.names && it.names.on), was = !!(o.names && o.names.on);
         if (on !== was || (on && (it.names.where !== (o.names.where || 'Left sleeve')))) d.push('names');
         if (p && it.sizes && !same(it.sizes, TR.U.sizesFor(p, TR.st.CAT[p.s]))) d.push('sizes');
@@ -730,6 +732,9 @@ var TR = {
     boxFor: function (it, p, color) { return TR.U.boxFor(it, p, color, TR.tplOf(p)); },
     // The colour is optional: given, that colour's own spot wins (boxes2[colour]).
     loc2: function (it, p, color) { return TR.U.loc2(it, p, TR.tplOf(p), color); },
+    // Every extra logo (second, third ...), each { name, side, box, which }.
+    locs: function (it, p, color) { return TR.U.locsOf(it, p, TR.tplOf(p), color); },
+    locOf: function (it, p, color, which) { return TR.U.locOf(it, p, TR.tplOf(p), color, which); },
     styleBox: function (it, p) { return TR.U.templateBox(TR.tplOf(p), p, it.placement) || TR.U.defaultBox(p, it.placement); },
 
     // ---------- supplier stock and photos (SanMar) ----------
@@ -899,32 +904,31 @@ var TR = {
         return '<div class="lb"' + (id ? ' id="' + id + '"' : '') + ' style="' + st + '">' + (src ? '<img alt="" src="' + TR.esc(src) + '">' : '<span>LOGO</span>') + (id ? '<div class="h" id="' + id + '-h"></div>' : '') + '</div>';
     },
 
-    // The front of a garment: its logo, plus a second logo when the customer
-    // put one on the sleeve (a front side location).
-    mkHtml: function (p, colorName, box, logoSrc, id, extra) {
+    // The front of a garment: its logo, plus every extra logo that prints on
+    // the front (a sleeve, or both).
+    mkHtml: function (p, colorName, box, logoSrc, id, extras) {
         var ci = TR.colorIdx(p, colorName), c = p.c[ci] || p.c[0];
         var lb = box ? TR.lbHtml(box, logoSrc, id) : '';
-        if (extra && extra.box) lb += TR.lbHtml(extra.box, extra.src, null);
+        (extras || []).forEach(function (e) { if (e && e.box) lb += TR.lbHtml(e.box, e.src, null); });
         return '<span class="mk"><img class="g" crossorigin="anonymous" alt="' + TR.esc(p.n + ' in ' + (c ? c[0] : '')) + '" src="' + TR.esc(c ? c[2] : p.img) + '">' + lb + '</span>';
     },
 
-    // The back, for a back or back neck second logo. Null when the colour has
+    // The back, with every back and back neck logo. Null when the colour has
     // no back photo, or the catalog marks it as one that takes no back logo.
     backHtml: function (it, p, colorName) {
-        var l = TR.loc2(it, p, colorName), c = p.c[TR.colorIdx(p, colorName)];
+        var ls = TR.locs(it, p, colorName).filter(function (l) { return l.side === 'b'; }), c = p.c[TR.colorIdx(p, colorName)];
         var spot = TR.nameSpot(it, p, colorName), nameBack = spot && spot.side === 'b';
-        var logoBack = l && l.side === 'b';
-        if ((!logoBack && !nameBack) || !c || !c[6]) return null;
-        var src = logoBack && !c[7] ? TR.logoUrl(TR.logoOf(it, p, colorName, 'x')) : null;
+        if ((!ls.length && !nameBack) || !c || !c[6]) return null;
+        var lb = c[7] ? '' : ls.map(function (l) { var src = TR.logoUrl(TR.logoOf(it, p, colorName, l.which)); return src ? TR.lbHtml(l.box, src, null) : ''; }).join('');
         return '<span class="mk"><img class="g" crossorigin="anonymous" alt="' + TR.esc(p.n + ' in ' + c[0] + ', back') + '" src="' + TR.esc(c[6]) + '">' +
-            (src ? TR.lbHtml(l.box, src, null) : '') + (nameBack ? TR.nameHtml(spot, TR.hexOf(p, colorName)) : '') + '</span>';
+            lb + (nameBack ? TR.nameHtml(spot, TR.hexOf(p, colorName)) : '') + '</span>';
     },
 
     // The front preview of one colour, with everything that prints on it.
     frontOf: function (it, p, colorName, id, boxOverride) {
-        var l = TR.loc2(it, p, colorName);
-        var extra = l && l.side === 'f' ? { box: l.box, src: TR.logoUrl(TR.logoOf(it, p, colorName, 'x')) } : null;
-        var html = TR.mkHtml(p, colorName, boxOverride || TR.boxFor(it, p, colorName), TR.logoUrl(TR.logoOf(it, p, colorName, 'f')), id, extra);
+        var extras = TR.locs(it, p, colorName).filter(function (l) { return l.side === 'f'; })
+            .map(function (l) { return { box: l.box, src: TR.logoUrl(TR.logoOf(it, p, colorName, l.which)) }; });
+        var html = TR.mkHtml(p, colorName, boxOverride || TR.boxFor(it, p, colorName), TR.logoUrl(TR.logoOf(it, p, colorName, 'f')), id, extras);
         var spot = TR.nameSpot(it, p, colorName);
         return spot && spot.side === 'f' ? html.replace(/<\/span>$/, TR.nameHtml(spot, TR.hexOf(p, colorName)) + '</span>') : html;
     },
@@ -962,8 +966,9 @@ var TR = {
             // ABOVE the back logo when there is one (owner, 2026-11-23), else
             // across the shoulders, a little way into the back box. Staff can
             // drag it anywhere with Move name.
-            var l2 = TR.loc2(it, p, colorName);
-            if (l2 && l2.side === 'b' && l2.box) { var nh = Math.max(0.06, l2.box[3] * 0.24); return { side: 'b', box: [l2.box[0], Math.max(0.02, l2.box[1] - nh - 0.015), l2.box[2], nh], where: n.where }; }
+            var bl = TR.locs(it, p, colorName).filter(function (l) { return l.side === 'b' && l.box; });
+            var l2 = bl.filter(function (l) { return l.name === 'Back'; })[0] || bl[0];
+            if (l2) { var nh = Math.max(0.06, l2.box[3] * 0.24); return { side: 'b', box: [l2.box[0], Math.max(0.02, l2.box[1] - nh - 0.015), l2.box[2], nh], where: n.where }; }
             if (bk) return { side: 'b', box: [bk[0], bk[1] + bk[3] * 0.15, bk[2], bk[3] * 0.26], where: n.where };
             if (bn) return { side: 'b', box: [0.3, bn[1] + bn[3] + 0.04, 0.4, 0.08], where: n.where };
             return { side: 'b', box: [0.28, 0.2, 0.44, 0.09], where: n.where };
@@ -1090,16 +1095,82 @@ var TR = {
             '<div class="bar"><span class="where">Front: <b>' + TR.esc(it.placement || 'default placement') + '</b>' + TR.tiltNote(it) + '</span>' +
             '<button class="btn" type="button" data-place="' + i + '">Move logo</button>' +
             (slots.length > 1 ? TR.logoSelect('lg-' + i, (TR.selColor(it) && ((it.logoBy || {})[TR.selColor(it)] || {}).f) || it.logo, 'Front logo') : '') + '</div>' +
-            (p.loc && Object.keys(p.loc).length ? '<div class="bar"><span class="where">Second logo</span><select id="l2-' + i + '" aria-label="Second logo location"><option value="">None</option>' +
-                Object.keys(p.loc).map(function (k) { return '<option' + (k === it.second_logo ? ' selected' : '') + '>' + TR.esc(k) + '</option>'; }).join('') + '</select>' +
-                (it.second_logo ? '<button class="btn" type="button" data-place2="' + i + '">Move</button>' : '') +
-                (it.second_logo && slots.length > 1 ? TR.logoSelect('lx-' + i, (TR.selColor(it) && ((it.logoBy || {})[TR.selColor(it)] || {}).x) || it.logo2, 'Second logo') : '') +
-                (it.second_logo ? '<span class="sub">usually adds $3, set the price above</span>' : '') + '</div>' : '') +
+            TR.extrasHtml(it, i, p, slots) +
             (it.logoBy && Object.keys(it.logoBy).length ? '<p class="sub" style="margin:6px 0 0">The customer picked which logo goes on each colour. Choosing a logo above replaces their picks.</p>' : '') +
             '</div>' +
             '<div class="sec"><h4>Names</h4>' + TR.namesHtml(it, i) + '</div>' +
             TR.origLineHtml(it, i) +
             '</div></div>';
+    },
+
+    // ---------- extra logos (owner, 2026-12-10) ----------
+    // Any number of extra logos per product, one per spot: back, back neck,
+    // sleeve, the other sleeve. No charge unless staff type one, and a charge
+    // is added to what every unit sells for (TR.U.sellPrice).
+    extrasHtml: function (it, i, p, slots) {
+        var spots = TR.U.extraSpots(p); if (!spots.length) return '';
+        var ex = TR.U.extrasOf(it), used = ex.map(function (e) { return e.at; }), sel = TR.selColor(it);
+        var rows = ex.map(function (e, n) {
+            var m = TR.U.moreOf(it, e.which);
+            var pick = e.which === 'x' ? (sel && ((it.logoBy || {})[sel] || {}).x) || it.logo2 : (sel && m.by && m.by[sel]) || m.logo;
+            var id = i + '-' + e.which, ch = TR.U.chargeOf(it, e.which);
+            return '<div class="bar"><span class="where">' + (n ? 'Logo ' + (n + 2) : 'Second logo') + '</span>' +
+                '<select id="lat-' + id + '" aria-label="Where this logo prints">' + spots.filter(function (k) { return k === e.at || used.indexOf(k) < 0; })
+                    .map(function (k) { return '<option' + (k === e.at ? ' selected' : '') + '>' + TR.esc(k) + '</option>'; }).join('') + '</select>' +
+                '<button class="btn" type="button" data-placex="' + TR.esc(e.which) + '">Move</button>' +
+                (slots.length > 1 ? TR.logoSelect('lx-' + id, pick, e.at) : '') +
+                '<label class="sub" for="lch-' + id + '">Charge $</label><input type="number" min="0" step="0.01" id="lch-' + id + '" value="' + (ch || '') + '" placeholder="0" style="width:70px" title="Added to the price of every unit. Blank or 0 is no charge.">' +
+                '<button class="btn" type="button" data-rmx="' + TR.esc(e.which) + '">Remove</button></div>';
+        }).join('');
+        var free = spots.filter(function (k) { return used.indexOf(k) < 0; });
+        var add = free.length ? '<div class="bar"><span class="where">' + (ex.length ? 'Another logo' : 'Second logo') + '</span><select id="ladd-' + i + '" aria-label="Add a logo"><option value="">' + (ex.length ? 'Add a logo...' : 'None') + '</option>' +
+            free.map(function (k) { return '<option>' + TR.esc(k) + '</option>'; }).join('') + '</select>' +
+            (ex.length ? '' : '<span class="sub">no charge unless you set one</span>') + '</div>' : '';
+        return rows + add;
+    },
+    addExtra: function (it, at) {
+        if (!it.second_logo) { it.second_logo = at; it.logo2 = 'auto'; it.boxes2 = {}; it.charge2 = 0; return; }
+        it.more = (it.more || []).concat([{ at: at, logo: 'auto', boxes: {}, by: {}, charge: 0 }]);
+    },
+    // Removing the second logo promotes the next one into its place, with
+    // its own logo, moves, per colour picks and charge, so nothing else moves.
+    removeExtra: function (it, which) {
+        if (which !== 'x') { var j = Number(which.slice(1)); if (it.more) it.more.splice(j, 1); return; }
+        var m = (it.more || []).shift();
+        Object.keys(it.logoBy || {}).forEach(function (c) { it.logoBy[c].x = m && m.by && m.by[c] || ''; });
+        it.second_logo = m ? m.at : ''; it.logo2 = m ? m.logo || 'auto' : 'auto';
+        it.boxes2 = m ? m.boxes || {} : {}; it.charge2 = m ? Number(m.charge) || 0 : 0;
+    },
+    wireExtras: function (card, it, i) {
+        TR.U.extrasOf(it).forEach(function (e) {
+            var id = i + '-' + e.which, m = TR.U.moreOf(it, e.which);
+            var at = TR.$('lat-' + id);
+            // A new spot starts from that spot's own box, not the old one's.
+            if (at) at.addEventListener('change', function () {
+                if (e.which === 'x') { it.second_logo = this.value; it.boxes2 = {}; } else { m.at = this.value; m.boxes = {}; }
+                TR.touch(); TR.paneProducts();
+            });
+            var lx = TR.$('lx-' + id);
+            if (lx) lx.addEventListener('change', function () {
+                var c = TR.selColor(it), v = this.value;
+                if (e.which === 'x') {
+                    if (c) { it.logoBy = it.logoBy || {}; it.logoBy[c] = it.logoBy[c] || {}; it.logoBy[c].x = v === 'auto' ? '' : v; }
+                    else { it.logo2 = v; Object.keys(it.logoBy || {}).forEach(function (k) { it.logoBy[k].x = ''; }); }
+                } else if (c) { m.by = m.by || {}; m.by[c] = v === 'auto' ? '' : v; }
+                else { m.logo = v; m.by = {}; }
+                TR.touch(); TR.paneProducts();
+            });
+            var ch = TR.$('lch-' + id);
+            if (ch) ch.addEventListener('input', function () {
+                var v = Math.max(0, Number(this.value) || 0);
+                if (e.which === 'x') it.charge2 = v; else m.charge = v;
+                TR.touch(); TR.$('mo-' + i).innerHTML = TR.moneyHtml(it);
+            });
+        });
+        card.querySelectorAll('[data-placex]').forEach(function (b) { b.onclick = function () { TR.openPlacement2(i, b.dataset.placex); }; });
+        card.querySelectorAll('[data-rmx]').forEach(function (b) { b.onclick = function () { TR.removeExtra(it, b.dataset.rmx); TR.touch(); TR.paneProducts(); }; });
+        var add = TR.$('ladd-' + i);
+        if (add) add.addEventListener('change', function () { if (this.value) { TR.addExtra(it, this.value); TR.touch(); TR.paneProducts(); } });
     },
 
     // One quiet line per product: what staff changed from the customer's
@@ -1125,11 +1196,13 @@ var TR = {
     },
     colorOwn: function (it, c) {
         var n = it.names || {}, by = (it.logoBy || {})[c] || {};
-        return !!((it.boxes && it.boxes[c]) || (it.boxes2 && it.boxes2[c]) || by.f || by.x || (n.colorBy && n.colorBy[c]) || (n.boxBy && n.boxBy[c]));
+        var more = (it.more || []).some(function (m) { return (m.boxes && m.boxes[c]) || (m.by && m.by[c]); });
+        return !!((it.boxes && it.boxes[c]) || (it.boxes2 && it.boxes2[c]) || by.f || by.x || more || (n.colorBy && n.colorBy[c]) || (n.boxBy && n.boxBy[c]));
     },
     clearColor: function (it, c) {
         if (it.boxes) delete it.boxes[c];
         if (it.boxes2) delete it.boxes2[c];
+        (it.more || []).forEach(function (m) { if (m.boxes) delete m.boxes[c]; if (m.by) delete m.by[c]; });
         if (it.logoBy) delete it.logoBy[c];
         if (it.names && it.names.colorBy) delete it.names.colorBy[c];
         if (it.names && it.names.boxBy) delete it.names.boxBy[c];
@@ -1231,14 +1304,16 @@ var TR = {
     // top of the base price, so the team's share comes off the top before
     // our margin. Cost is ours and never leaves this page or the Worker.
     moneyHtml: function (it) {
-        var price = Number(it.price) || 0, cost = Number(it.cost) || 0;
+        // The store sells at the garment price plus any extra logo charges.
+        var price = TR.U.sellPrice(it), cost = Number(it.cost) || 0, lc = TR.U.logoCharges(it);
+        var sells = lc && price ? 'Sells at $' + price.toFixed(2) + ' (with $' + lc.toFixed(2) + ' for logos) · ' : '';
         var pct = Number((TR.st.rec.req || {}).fundraising_pct) || 0;
         var team = pct ? price - price / (1 + pct / 100) : 0;
         if (!price) return '<span class="sub">Set a price to see the margin.</span>';
-        if (!cost) return (pct ? 'Team fundraising $' + team.toFixed(2) + ' (' + pct + '%) · ' : '') + '<span class="sub">Add our cost to see the margin.</span>';
+        if (!cost) return sells + (pct ? 'Team fundraising $' + team.toFixed(2) + ' (' + pct + '%) · ' : '') + '<span class="sub">Add our cost to see the margin.</span>';
         var m = price - team - cost, mp = m / price * 100;
         var cls = m <= 0 ? 'neg' : mp < 25 ? 'thin' : 'okm';
-        return (pct ? 'Team fundraising $' + team.toFixed(2) + ' · ' : '') + '<span class="' + cls + '">Our margin $' + m.toFixed(2) + ' (' + mp.toFixed(0) + '%)</span>' + (m <= 0 ? ' · <b>selling at a loss</b>' : mp < 25 ? ' · thin' : '');
+        return sells + (pct ? 'Team fundraising $' + team.toFixed(2) + ' · ' : '') + '<span class="' + cls + '">Our margin $' + m.toFixed(2) + ' (' + mp.toFixed(0) + '%)</span>' + (m <= 0 ? ' · <b>selling at a loss</b>' : mp < 25 ? ' · thin' : '');
     },
 
     // ", moved" or ", tilted 8 degrees", so the card says what was changed
@@ -1298,10 +1373,8 @@ var TR = {
         card.querySelectorAll('[data-main]').forEach(function (b) {
             b.onclick = function () { it.main = { color: b.dataset.main, back: b.dataset.mback === '1' }; TR.touch(); TR.paneProducts(); };
         });
-        var l2 = TR.$('l2-' + i);
-        if (l2) l2.addEventListener('change', function () { it.second_logo = this.value; TR.touch(); TR.paneProducts(); });
+        TR.wireExtras(card, it, i);
         card.querySelector('[data-place]').onclick = function () { TR.openPlacement(i); };
-        var mp2 = card.querySelector('[data-place2]'); if (mp2) mp2.onclick = function () { TR.openPlacement2(i); };
     },
 
     // ---------- starter sets (the back office runbook, step 2) ----------
@@ -1458,11 +1531,15 @@ var TR = {
     // The same drag box as Move logo, on the photo the second logo prints on:
     // the back photo for back and back neck, the front for a sleeve. Saved as
     // item.boxes2 for every colour of this product; Style default clears it.
-    openPlacement2: function (i) {
+    openPlacement2: function (i, which) {
         var it = TR.st.rec.work.items[i], p = TR.st.P[it.style];
+        which = which || 'x';
         var colors = it.colors.length ? it.colors : [p.c[0][0]];
         var sel = TR.selColor(it), c0 = sel || colors[0];
-        var l2 = TR.loc2(it, p, c0); if (!l2) return;
+        var l2 = TR.locOf(it, p, c0, which); if (!l2) return;
+        var m = TR.U.moreOf(it, which);
+        // Where this logo's moves live: boxes2 for the second, its own entry after.
+        var store = function () { if (which === 'x') { it.boxes2 = it.boxes2 || {}; return it.boxes2; } m.boxes = m.boxes || {}; return m.boxes; };
         var pe = { i: i, color: c0, box: TR.box5(l2.box || [0.3, 0.1, 0.4, 0.32]), side: l2.side };
         TR.st.pe2 = pe;
         var el = TR.$('pe');
@@ -1473,13 +1550,13 @@ var TR = {
         };
         var draw = function () {
             var stage = TR.$('pe-stage');
-            var src = TR.logoUrl(TR.logoOf(it, p, pe.color, 'x'));
+            var src = TR.logoUrl(TR.logoOf(it, p, pe.color, which));
             stage.innerHTML = '<span class="mk"><img class="g" crossorigin="anonymous" alt="" src="' + TR.esc(photo()) + '">' + TR.lbHtml(pe.box, src, 'pe-lb') + '</span>';
             TR.$('pe-read').textContent = 'Left ' + Math.round(pe.box[0] * 100) + '%, top ' + Math.round(pe.box[1] * 100) + '%, ' + Math.round(pe.box[2] * 100) + '% wide' + (pe.box[4] ? ', tilted ' + pe.box[4] + ' degrees' : '');
             TR.wireBoxEditor({ stage: stage, id: 'pe-lb', get: function () { return pe.box; }, set: function (b) { pe.box = b; }, moved: function () {}, redraw: draw, tilt: TR.$('pe-tilt') });
         };
         el.innerHTML = '<div class="box"><div class="stage" id="pe-stage"></div><div class="side">' +
-            '<h3 id="pe-h">Move the ' + TR.esc(String(it.second_logo).toLowerCase()) + ' logo</h3><p>' + TR.esc(p.n) + '. Drag to move, drag the blue corner to resize. Applies to ' + (sel ? TR.esc(sel) + ' only' : 'every colour of this product') + '.</p>' +
+            '<h3 id="pe-h">Move the ' + TR.esc(String(l2.name).toLowerCase()) + ' logo</h3><p>' + TR.esc(p.n) + '. Drag to move, drag the blue corner to resize. Applies to ' + (sel ? TR.esc(sel) + ' only' : 'every colour of this product') + '.</p>' +
             '<label class="f">Preview colour</label><div class="chips" id="pe-cols">' + colors.map(function (n) {
                 var c = p.c[TR.colorIdx(p, n)];
                 return '<button type="button" class="chip' + (n === pe.color ? ' on' : '') + '" data-c="' + TR.esc(n) + '"><i style="background:' + (c ? c[5] : '#888') + '"></i>' + TR.esc(n) + '</button>';
@@ -1494,13 +1571,12 @@ var TR = {
         });
         TR.$('pe-tilt').oninput = function () { pe.box[4] = Number(this.value) || 0; draw(); };
         // Back to the style's own spot for this product: clear and close.
-        TR.$('pe-reset').onclick = function () { it.boxes2 = it.boxes2 || {}; if (sel) delete it.boxes2[sel]; else delete it.boxes2['*']; TR.st.pe2 = null; TR.closePlacement(); TR.touch(); TR.paneProducts(); };
+        TR.$('pe-reset').onclick = function () { var bx = store(); if (sel) delete bx[sel]; else delete bx['*']; TR.st.pe2 = null; TR.closePlacement(); TR.touch(); TR.paneProducts(); };
         TR.$('pe-cancel').onclick = function () { TR.st.pe2 = null; TR.closePlacement(); };
         TR.$('pe-save').onclick = function () {
             var b = pe.box.slice(0, 4).map(function (v) { return Math.round(v * 10000) / 10000; });
             if (pe.box[4]) b.push(pe.box[4]);
-            it.boxes2 = it.boxes2 || {};
-            it.boxes2[sel || '*'] = b;
+            store()[sel || '*'] = b;
             TR.st.pe2 = null; TR.closePlacement(); TR.touch(); TR.paneProducts();
         };
     },
@@ -1934,10 +2010,10 @@ var TR = {
         var add = function (k, pl) { if (k) { need[k] = need[k] || {}; need[k][pl] = 1; } };
         w.items.forEach(function (it) {
             var p = TR.st.P[it.style]; if (!p) return;
-            var cat = TR.st.CAT[p.s], pl = TR.U.plCode(it.placement, cat), l2 = TR.loc2(it, p);
+            var cat = TR.st.CAT[p.s], pl = TR.U.plCode(it.placement, cat), ls = TR.locs(it, p);
             it.colors.forEach(function (n) {
                 add(TR.logoOf(it, p, n, 'f'), pl);
-                if (l2) add(TR.logoOf(it, p, n, 'x'), TR.U.plCode(l2.name, cat));
+                ls.forEach(function (l) { add(TR.logoOf(it, p, n, l.which), TR.U.plCode(l.name, cat)); });
             });
         });
         return need;
@@ -2034,11 +2110,11 @@ var TR = {
         var p = TR.st.P[it.style]; if (!p) return null;
         var cat = TR.st.CAT[p.s], pl = TR.U.plCode(it.placement, cat), logos = TR.st.rec.work.logos || {};
         return {
-            style: p.s, name: p.n, category: cat, sizes: it.sizes || TR.U.sizesFor(p, cat), price: it.price,
+            style: p.s, name: p.n, category: cat, sizes: it.sizes || TR.U.sizesFor(p, cat), price: TR.U.sellPrice(it),
             logoCodes: (function () {
-                var out = {}, l2 = TR.loc2(it, p);
+                var out = {}, ls = TR.locs(it, p);
                 it.colors.forEach(function (n) {
-                    [TR.logoOf(it, p, n, 'f'), l2 ? TR.logoOf(it, p, n, 'x') : null].forEach(function (k) { var L = k && logos[k]; if (L && L.code) out[String(L.code).toUpperCase()] = 1; });
+                    [TR.logoOf(it, p, n, 'f')].concat(ls.map(function (l) { return TR.logoOf(it, p, n, l.which); })).forEach(function (k) { var L = k && logos[k]; if (L && L.code) out[String(L.code).toUpperCase()] = 1; });
                 });
                 return Object.keys(out);
             })(),
@@ -2060,7 +2136,7 @@ var TR = {
             var p = TR.st.P[it.style]; if (!p) return;
             it.colors.forEach(function (n) {
                 var k = TR.logoOf(it, p, n, 'f'); if (k) need[k] = 1;
-                if (TR.loc2(it, p)) { var x = TR.logoOf(it, p, n, 'x'); if (x) need[x] = 1; }
+                TR.locs(it, p).forEach(function (l) { var x = TR.logoOf(it, p, n, l.which); if (x) need[x] = 1; });
             });
         });
         return Object.keys(need).filter(function (k) { return logos[k] && !logos[k].code; }).map(function (k) { return TR.logoName(k); });
@@ -2254,11 +2330,11 @@ var TR = {
         x.restore();
     },
 
-    // One mockup: the front with its logo (and a sleeve logo), or with back
-    // true, the back with a back or back neck logo.
+    // One mockup: the front with its logo (and any sleeve logos), or with
+    // back true, the back with its back and back neck logos.
     mockupCanvas: function (it, colorName, S, back) {
         var p = TR.st.P[it.style], c = p.c[TR.colorIdx(p, colorName)];
-        var PAD = Math.round(S / 20), l2 = TR.loc2(it, p, colorName), L = TR.st.L || {};
+        var PAD = Math.round(S / 20), ls = TR.locs(it, p, colorName), L = TR.st.L || {};
         return TR.hiRes(p, colorName, back).then(function (h) { return h || TR.loadImg(back ? c[6] : c[2]); }).then(function (g) {
             var nw = g.naturalWidth || g.width, nh = g.naturalHeight || g.height;
             var cv = document.createElement('canvas'); cv.width = S; cv.height = S;
@@ -2267,11 +2343,13 @@ var TR = {
             var sc = Math.min((S - 2 * PAD) / nw, (S - 2 * PAD) / nh);
             var gw = nw * sc, gh = nh * sc, gx = (S - gw) / 2, gy = (S - gh) / 2;
             x.drawImage(g, gx, gy, gw, gh);
+            // Every extra logo on the side being drawn, each with its own logo.
+            var side = function (sd) { ls.forEach(function (l) { if (l.side === sd) TR.drawLogo(x, L[TR.logoOf(it, p, colorName, l.which)], l.box, gx, gy, gw, gh, nw, nh); }); };
             if (back) {
-                if (l2 && l2.side === 'b' && !c[7]) TR.drawLogo(x, L[TR.logoOf(it, p, colorName, 'x')], l2.box, gx, gy, gw, gh, nw, nh);
+                if (!c[7]) side('b');
             } else {
                 if (!c[4]) TR.drawLogo(x, L[TR.logoOf(it, p, colorName, 'f')], TR.boxFor(it, p, colorName), gx, gy, gw, gh, nw, nh);
-                if (l2 && l2.side === 'f') TR.drawLogo(x, L[TR.logoOf(it, p, colorName, 'x')], l2.box, gx, gy, gw, gh, nw, nh);
+                side('f');
             }
             // The example name, on the side it prints (owner, 2026-11-23: the
             // Shopify photos showed no name). Same spot, text and colour as
@@ -2282,12 +2360,12 @@ var TR = {
         });
     },
 
-    // Does this colour get a back mockup? Only with a back side second logo
-    // and a back photo.
+    // Does this colour get a back mockup? Only with a back side logo and a
+    // back photo.
     hasBack: function (it, p, colorName) {
-        var l2 = TR.loc2(it, p, colorName), c = p.c[TR.colorIdx(p, colorName)];
+        var c = p.c[TR.colorIdx(p, colorName)];
         if (!(c && c[6])) return false;
-        if (l2 && l2.side === 'b') return true;
+        if (TR.locs(it, p, colorName).some(function (l) { return l.side === 'b'; })) return true;
         // A name on the back with no back logo still needs a back photo.
         var spot = TR.nameSpot(it, p, colorName);
         return !!(spot && spot.box && spot.side === 'b');
@@ -3298,7 +3376,7 @@ var TR = {
                 if (y + hh > H - 70) { doc.addPage(); y = M + 10; }
                 nameL.forEach(function (l, k) { text(l, M, y + k * 13); });
                 colL.forEach(function (l, k) { text(l, M + 250, y + k * 13); });
-                text(it.price ? '$' + Number(it.price).toFixed(2) : '', W - M, y, { align: 'right' });
+                text(it.price ? '$' + TR.U.sellPrice(it).toFixed(2) : '', W - M, y, { align: 'right' });
                 y += hh + 8;
             });
 
@@ -3314,9 +3392,9 @@ var TR = {
                     text(doc.splitTextToSize(p.n + (cont ? ' (continued)' : ''), W - 2 * M)[0], M, y); y += 17;
                     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(dim[0], dim[1], dim[2]);
                     var bits = [p.s];
-                    if (it.price) bits.push('$' + Number(it.price).toFixed(2));
+                    if (it.price) bits.push('$' + TR.U.sellPrice(it).toFixed(2));
                     if ((it.sizes || []).length) bits.push('Sizes ' + it.sizes.join(', '));
-                    bits.push('Logo: ' + (it.placement || 'as shown') + (it.second_logo ? ', plus ' + it.second_logo.toLowerCase() : ''));
+                    bits.push('Logo: ' + (it.placement || 'as shown') + TR.U.extrasOf(it).map(function (e) { return ', plus ' + e.at.toLowerCase(); }).join(''));
                     if (it.names && it.names.on) bits.push('Optional name on the ' + String(it.names.where).toLowerCase() + (/^back/i.test(it.names.where) ? ' in Winner Bold, all caps' : '') + ', ' + ({ '#ffffff': 'white', '#111111': 'black' }[it.names.color || '#ffffff'] || it.names.color) + ', +$' + Number(it.names.price || 0).toFixed(2));
                     doc.splitTextToSize(bits.join('   /   '), W - 2 * M).forEach(function (l) { text(l, M, y); y += 13; });
                     y += 6;
