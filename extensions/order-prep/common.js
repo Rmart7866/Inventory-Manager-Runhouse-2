@@ -318,6 +318,38 @@
     return [...g.values()];
   }
 
+  // ---------- Altra (Elastic Suite, the same platform as New Balance) ----------
+  // Altra's own stock key IS our SKU, character for character: style (AL plus
+  // six), colour (three), then "1", the size times ten in three digits, "00"
+  // and the width, M or W. "AL0A85UJ315110500M" is style AL0A85UJ, colour 315,
+  // size 10.5, medium. The Fall 26 grid labels each box with that key
+  // (data-testid "product-card-quantity-input-<key>", read off submitted
+  // orders' stock_item_key), so a line is found by its own SKU and nothing is
+  // decoded except the style, which is what the grid's search takes.
+  // Measured 2026-12-10: all 5,200 active Altra variants on the store are in
+  // this shape, and 6,632 of the 6,650 rows in Altra's own file (the other 18
+  // are socks). Anything else returns null and is refused, never guessed.
+  function altraLine(line) {
+    const s = String((line && line.sku) || '').trim().toUpperCase();
+    const m = /^(AL[0-9A-Z]{6})([0-9A-Z]{3})1(\d{3})00([MW])$/.exec(s);
+    if (!m) return null;
+    return { style: m[1], colour: m[2], size: Number(m[3]) / 10, width: m[4], key: s };
+  }
+  // One group per style and colour: a search on the style shows every colour
+  // of it, and the boxes are told apart by the colour inside the key.
+  function altraGroups(lines) {
+    const g = new Map();
+    for (const l of lines) {
+      const a = altraLine(l);
+      if (!a) throw new Error((l.title || l.sku) + ' has a SKU this cannot read as an Altra size (' + l.sku + ')');
+      const k = a.style + a.colour;
+      if (!g.has(k)) g.set(k, { style: a.style, colour: a.colour, prefix: k, title: l.title, pairs: [] });
+      const p = g.get(k).pairs.find((x) => x.key === a.key);
+      if (p) p.qty += l.qty; else g.get(k).pairs.push({ key: a.key, qty: l.qty, size: a.size, width: a.width, title: l.title, variant: l.variant || '' });
+    }
+    return [...g.values()];
+  }
+
   const US_STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico' };
   function stateMatches(optionText, code) {
     const c = String(code || '').toUpperCase(), name = US_STATES[c];
@@ -328,5 +360,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, nbLine, nbGroups, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, nbLine, nbGroups, altraLine, altraGroups, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);

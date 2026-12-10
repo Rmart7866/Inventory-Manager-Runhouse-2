@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Run House Order Draft",
-  "version": "1.5.8",
-  "description": "Sets up a supplier order (items, ship-to address, PO) for a dropship order from the Late orders page, on HOKA, ON, Brooks, ASICS, Saucony, Merrell and New Balance. Never submits an order.",
+  "version": "1.6.0",
+  "description": "Sets up a supplier order (items, ship-to address, PO) for a dropship order from the Late orders page, on HOKA, ON, Brooks, ASICS, Saucony, Merrell, New Balance and Altra. Never submits an order.",
   "permissions": [
     "storage"
   ],
@@ -13,7 +13,8 @@
     "https://b2b.asics.com/*",
     "https://saucony.orderwwwbrands.com/*",
     "https://merrell.orderwwwbrands.com/*",
-    "https://newbalanceus.elasticsuite.com/*"
+    "https://newbalanceus.elasticsuite.com/*",
+    "https://b2b.altrarunning.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -88,6 +89,16 @@
       "js": [
         "common.js",
         "newbalance.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://b2b.altrarunning.com/*"
+      ],
+      "js": [
+        "common.js",
+        "altra.js"
       ],
       "run_at": "document_idle"
     }

@@ -171,6 +171,8 @@ var LO = {
         { key: 'merrell', name: 'Merrell', is: function (k) { return k === 'merrell'; }, findable: function (l) { return /^J\d{6}(\d{2})?[A-Z]{0,2}-\d/i.test(String(l.sku || '').trim()) && /^\d{8,14}$/.test(String(l.upc || '')); }, why: 'has no Merrell SKU and UPC in Shopify' },
         // New Balance by its own size key, which our SKU is (newbalance.js, 2026-12-01).
         { key: 'newbalance', name: 'New Balance', is: function (k) { return k === 'new balance'; }, findable: function (l) { return /^[A-Z0-9]{5,9}\s+[A-Z0-9]{1,3}\s+[0-9]{2,4}$/i.test(String(l.sku || '').trim()); }, why: 'has no New Balance size SKU in Shopify' },
+        // Altra by its own stock key, which our SKU is (altra.js, 2026-12-10).
+        { key: 'altra', name: 'Altra', is: function (k) { return k === 'altra' || k === 'altra running'; }, findable: function (l) { return /^AL[0-9A-Z]{6}[0-9A-Z]{3}1\d{3}00[MW]$/i.test(String(l.sku || '').trim()); }, why: 'has no Altra stock key SKU in Shopify' },
         { key: 'brooks', name: 'Brooks', is: function (k) { return k === 'brooks' || k === 'brooks running'; }, findable: function (l) { return /^\d{6}\d*-\d{3}-\d+-[A-Z0-9]{1,2}$|^\d{6}\d[A-Z]\d{3}\.\d{3}$|^[23]\d{5}\d*-\d{3}-[A-Z0-9\/]*[A-Z][A-Z0-9\/]*$/i.test(String(l.sku || '').trim()); }, why: 'has no Brooks SKU in Shopify' },
     ],
     // Hands one order to the Run House Order Prep extension, which opens

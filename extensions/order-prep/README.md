@@ -1,7 +1,27 @@
 # Run House Order Draft (folder: order-prep)
 
 Sets up a supplier order for one dropship order, from the **Late orders** page,
-and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony**, **Merrell** and **New Balance**.
+and stops before anything is ordered. **HOKA**, **ON**, **Brooks**, **ASICS**, **Saucony**, **Merrell**, **New Balance** and **Altra**.
+
+## Altra (Draft in Altra, 2026-12-10)
+
+b2b.altrarunning.com is Elastic Suite, the same platform as New Balance, so
+`altra.js` is the New Balance drafter with three things changed:
+
+1. **The account.** Altra has one, The Run House Store. There is no TEAM
+   account to land on, so the rule is "exactly one account, and it is the
+   store", checked before anything is touched.
+2. **The catalog.** "Fall 26 (US)" (AL_US_F26), where staff placed every Altra
+   drop ship from 2026-09-23 to 2026-12-05. It is a SEASON: when drop ships
+   move to the next catalog, `CATALOG` and `CATALOG_KEY` change together.
+   Until then a style not in Fall 26 is reported, not looked for elsewhere.
+3. **The SKU.** Our Altra SKU IS Altra's stock key, "AL0A85UJ315110500M":
+   style, colour, then 1, the size times ten, 00 and the width (M or W). The
+   grid box carries that key, so a pair is found by its own SKU. Measured
+   2026-12-10: all 5,200 active Altra variants on the store are in this shape.
+   Socks (AL16301R76R100S000) are not, and are refused.
+
+The PO is `<order>-<Lastname>`, the form staff already used on Altra.
 
 ## New Balance (Draft in New Balance, 2026-12-01)
 
@@ -125,4 +145,5 @@ You must already be logged in to HOKA's B2B site in the same Chrome.
     node extensions/order-prep/test/brooks.mjs         # Brooks: our SKU to FastTrack's grid, and the guard
     node extensions/order-prep/test/asics.mjs          # ASICS: our SKU to the basket, the state picker, and the guard
     node extensions/order-prep/test/newbalance.mjs     # New Balance: our SKU is NB's size key, the account, and the guard
+    node extensions/order-prep/test/altra.mjs          # Altra: our SKU is Altra's stock key, one account, Fall 26, the guard
     node extensions/order-prep/test/saucony.mjs        # Saucony and Merrell: our SKU and UPC to Envoy's cart, the account, and the guard
