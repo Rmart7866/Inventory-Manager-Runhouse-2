@@ -46,7 +46,12 @@ check('the guard refuses Place Order and Submit, and allows what Elastic needs',
 check('it needs exactly one account, the store, before touching anything', /accts\.length !== 1 \|\| !STORE\.test/.test(src) && src.indexOf('STORE.test') < src.indexOf('await newOrder()'));
 check('only on the Fall 26 (US) catalog, and the new order must be empty', /const CATALOG = 'Fall 26 \(US\)'/.test(src) && /const CATALOG_KEY = 'AL_US_F26'/.test(src) && /h\.number \|\| h\.units !== 0 \|\| !h\.inCatalog/.test(src));
 check('it refuses an international order or one with no address, before anything', src.indexOf('job.international || !job.address') > 0 && src.indexOf('job.international || !job.address') < src.indexOf('await newOrder()'));
-check('a grid box is found by its key, and more than the box max is never typed', /product-card-quantity-input-' \+ k/.test(src) && /have < p\.qty/.test(src));
+check('the product is opened by its exact style link, never the fuzzy search result', /quantity-entry-link-' \+ g\.style \+ '"\]/.test(src));
+check('a colour block is found by its own code, and a box by its size heading', /function colourBlock\(code\)/.test(src) && /function boxFor\(block, size, width\)/.test(src));
+check('a box must line up with exactly one heading, or the pair is listed, not guessed', /near\.length === 1 \? near\[0\] : null/.test(src) && /no box: not sold/.test(src));
+check('more than Altra can ship today is never typed', /have < p\.qty/.test(src));
+check('the cart must grow by exactly what was typed, after every style', /header\(\)\.units === want/.test(src));
+check('it no longer waits for New Balance keyed grid, which Altra does not have', !/product-card-quantity-input/.test(src));
 check('it reads the draft back and checks the pairs, PO, address, catalog and account', /sameItems\(doc, added\)/.test(src) && /doc\.catalog_key !== CATALOG_KEY/.test(src) && /String\(doc\.customer\) !== String\(account\)/.test(src));
 check('it only ever picks up an Altra job', /job\.supplier !== 'altra'/.test(src));
 

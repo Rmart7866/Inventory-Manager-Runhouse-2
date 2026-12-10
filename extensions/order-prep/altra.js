@@ -11,10 +11,11 @@
 //   2. a NEW order in the "Fall 26 (US)" catalog, which is where staff placed
 //      every Altra drop ship from 2026-09-23 to 2026-12-05 (PO
 //      "<order>-<Lastname>"). It must open empty;
-//   3. per style and colour: search the style, then type each pair into the
-//      box whose key is our SKU (they are the same string, see altraLine in
-//      common.js); a size with no box, or more than Altra has (the box's max),
-//      is listed for a person, never guessed;
+//   3. per style and colour: search the style, open that product's Quantity
+//      Entry window, find the colour's block by its code, and type each pair
+//      into the box under its size heading, then Save. A size with no box, or
+//      more than Altra can ship today (the box's max), is listed for a person,
+//      never guessed. NOT New Balance's keyed grid: Altra has none;
 //   4. Proceed to Checkout twice, which saves the order as a DRAFT;
 //   5. Drop Ship Address, Add: the customer's name and address, Save (and
 //      Save again when Elastic says it could not match the address);
@@ -103,11 +104,51 @@
     else location.hash = 'explore,catalogList';
     const tile = await waitFor(() => [...document.querySelectorAll('p, a, span, div')].filter(shown).find((e) => e.children.length === 0 && (e.innerText || '').trim() === CATALOG), 20000, 'the ' + CATALOG + ' catalog');
     tile.click();
-    await waitFor(() => document.querySelector('[data-testid^="product-card-quantity-input-"]') && header().open, 25000, 'the ' + CATALOG + ' catalog to open');
+    // Altra opens a catalog in View Catalog: product cards, each with its own
+    // Quantity Entry link. There is NO grid of keyed size boxes, which is what
+    // New Balance's drop ship catalog shows, and waiting for one is what timed
+    // out on the first real Altra draft, 2026-12-10.
+    await waitFor(() => document.querySelector('[data-testid^="quantity-entry-link-"]') && header().open, 25000, 'the ' + CATALOG + ' catalog to open');
     await sleep(1000);
     const h = header();
     if (h.number || h.units !== 0 || !h.inCatalog) throw new Error('Altra did not open a new, empty ' + CATALOG + ' order (it shows ' + (h.number ? 'order ' + h.number + ', ' : '') + h.units + ' units); nothing was changed');
   }
+
+  // ---------- one style: its Quantity Entry window ----------
+  // Measured on the live Fall 26 catalog, 2026-12-10, on W TORIN 9:
+  //   - each card's link is [data-testid="quantity-entry-link-<style>"], so the
+  //     right product is opened exactly even though the search is fuzzy
+  //     ("AL0A85UJ" returns 29 results);
+  //   - the window holds one block per colour, labelled by a <span> carrying
+  //     just the colour code ("72C"); climbing from that span to the first
+  //     ancestor with number inputs gives that colour's block and no other
+  //     (14 boxes, 14 headings, only its own code);
+  //   - each block has size headings "5.5 MED" ... "12 MED" and, under each, a
+  //     number box whose max is what Altra can ship today. The boxes carry no
+  //     key, so a box is tied to its heading by POSITION: same horizontal
+  //     centre, which measured identical to the pixel (545, 607, 669 ...);
+  //   - typing with the native setter registers (the window's unit counter
+  //     moved 0 to 1), Save adds to the cart and Cancel leaves it untouched.
+  // Position is the weakest link in this file, so the read back at the end
+  // checks every stock key Altra actually saved against our SKUs: a pair typed
+  // into the wrong box comes back as the wrong key and the run stops.
+  const HEAD = /^\s*(\d{1,2}(?:\.5)?)\s*(MED|WIDE|M|W)\s*$/i;
+  const cx = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+  function colourBlock(code) {
+    const sp = [...document.querySelectorAll('span')].find((e) => shown(e) && (e.textContent || '').trim() === code);
+    let b = sp;
+    while (b && b.querySelectorAll('input[type=number]').length === 0) b = b.parentElement;
+    return b || null;
+  }
+  function boxFor(block, size, width) {
+    const heads = [...block.querySelectorAll('div')].filter((e) => shown(e) && HEAD.test(e.textContent || '') && ![...e.children].some((c) => HEAD.test(c.textContent || '')));
+    const head = heads.find((e) => { const m = HEAD.exec(e.textContent); return Number(m[1]) === size && m[2][0].toUpperCase() === width; });
+    if (!head) return null;
+    const x = cx(head);
+    const near = [...block.querySelectorAll('input[type=number]')].filter((i) => shown(i) && Math.abs(cx(i) - x) < 8);
+    return near.length === 1 ? near[0] : null;
+  }
+  const modalButton = (re) => [...document.querySelectorAll('button')].filter(shown).find((b) => re.test((b.innerText || '').trim())) || null;
 
   async function addStyle(g) {
     const s = await waitFor(() => { const i = document.getElementById('keyword'); return shown(i) ? i : null; }, 10000, 'Search Products');
@@ -115,23 +156,34 @@
     s.dispatchEvent(new Event('input', { bubbles: true }));
     s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
     s.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-    const box = (k) => { const w = document.querySelector('[data-testid="product-card-quantity-input-' + k + '"]'); return w && w.querySelector('input'); };
-    // The search answers when a box of THIS style and colour appears; one
-    // Altra does not carry in this catalog never does, and is reported.
-    const found = await waitFor(() => document.querySelector('[data-testid^="product-card-quantity-input-' + g.prefix + '"]'), 15000, g.prefix + ' in ' + CATALOG).catch(() => null);
     const missing = [], added = [];
+    const named = (p) => (g.title || g.prefix) + ' ' + p.size + (p.width === 'W' ? ' Wide' : '');
+    const link = await waitFor(() => document.querySelector('[data-testid="quantity-entry-link-' + g.style + '"]'), 15000, g.style + ' in ' + CATALOG).catch(() => null);
+    if (!link) { for (const p of g.pairs) missing.push(named(p) + ' (not in the ' + CATALOG + ' catalog)'); return { missing, added }; }
+    const unitsBefore = header().units;
+    press(link, 'Quantity Entry for ' + g.style);
+    const block = await waitFor(() => modalButton(/^Cancel$/) && colourBlock(g.colour), 15000, 'colour ' + g.colour + ' in the Quantity Entry window').catch(() => null);
+    if (!block) {
+      for (const p of g.pairs) missing.push(named(p) + ' (colour ' + g.colour + ' is not in ' + CATALOG + ')');
+      const c = modalButton(/^Cancel$/); if (c) { press(c, 'Cancel'); await sleep(800); }
+      return { missing, added };
+    }
+    await sleep(500);
     for (const p of g.pairs) {
-      const label = (g.title || g.prefix) + ' ' + p.size + (p.width === 'W' ? ' Wide' : '');
-      if (!found) { missing.push(label + ' (not in the ' + CATALOG + ' catalog)'); continue; }
-      const el = box(p.key);
-      const have = el ? Number(el.max || 0) : 0;
+      const label = named(p);
+      const el = boxFor(block, p.size, p.width);
       if (!el) { missing.push(label + ' (no box: not sold in that size or width)'); continue; }
-      if (have < p.qty) { missing.push(label + ' (Altra has ' + have + ')'); continue; }
+      const have = Number(el.max || 0);
+      if (have < p.qty) { missing.push(label + ' (Altra has ' + have + ' today)'); continue; }
       setQty(el, p.qty);
       await sleep(400);
       if (String(el.value) !== String(p.qty)) { missing.push(label + ' (the box would not take ' + p.qty + ')'); continue; }
       added.push({ key: p.key, qty: p.qty, label: label + (p.qty > 1 ? ' x' + p.qty : '') });
     }
+    if (!added.length) { press(modalButton(/^Cancel$/), 'Cancel'); await sleep(800); return { missing, added }; }
+    press(modalButton(/^Save$/), 'Save');
+    const want = (unitsBefore || 0) + added.reduce((t, x) => t + x.qty, 0);
+    await waitFor(() => !modalButton(/^Cancel$/) && header().units === want, 10000, 'the cart to show ' + want + ' unit(s) after ' + g.style);
     return { missing, added };
   }
 
