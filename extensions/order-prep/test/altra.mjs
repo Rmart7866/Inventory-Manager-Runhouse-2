@@ -51,6 +51,7 @@ check('a colour block is found by its own code, and a box by its size heading', 
 check('a box must line up with exactly one heading, or the pair is listed, not guessed', /near\.length === 1 \? near\[0\] : null/.test(src) && /no box: not sold/.test(src));
 check('more than Altra can ship today is never typed', /have < p\.qty/.test(src));
 check('the cart must grow by exactly what was typed, after every style', /header\(\)\.units === want/.test(src));
+check('the overview is reached through the Cart button, since Altra has no Proceed to Checkout on the catalog page', /nav-cart-btn/.test(src) && src.indexOf('nav-cart-btn') < src.indexOf('cart,overview'));
 check('it no longer waits for New Balance keyed grid, which Altra does not have', !/product-card-quantity-input/.test(src));
 check('it reads the draft back and checks the pairs, PO, address, catalog and account', /sameItems\(doc, added\)/.test(src) && /doc\.catalog_key !== CATALOG_KEY/.test(src) && /String\(doc\.customer\) !== String\(account\)/.test(src));
 check('it only ever picks up an Altra job', /job\.supplier !== 'altra'/.test(src));

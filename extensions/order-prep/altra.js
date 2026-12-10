@@ -188,7 +188,11 @@
   }
 
   async function toCheckout() {
-    press(await waitFor(() => button(document, /^Proceed to Checkout$/), 10000, 'Proceed to Checkout'), 'Proceed to Checkout');
+    // Altra's catalog page has NO Proceed to Checkout (New Balance's does,
+    // which is what timed out on the second real draft, 2026-12-10). The Cart
+    // button in the header opens the overview, #builder,cart,overview, and
+    // Proceed to Checkout is there. Measured on an unsaved order, nothing saved.
+    press(await waitFor(() => { const c = document.querySelector('[data-testid="nav-cart-btn"]'); return shown(c) ? c : null; }, 10000, 'the Cart button'), 'the Cart button');
     await waitFor(() => /cart,overview/.test(location.hash), 15000, 'the order overview');
     await sleep(1000);
     press(await waitFor(() => button(document, /^Proceed to Checkout$/), 10000, 'Proceed to Checkout on the overview'), 'Proceed to Checkout');
