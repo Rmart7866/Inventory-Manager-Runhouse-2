@@ -135,7 +135,16 @@ console.log('\nMore than one extra logo, and an optional charge (2026-12-10)');
   eq('four extra logos, in the order added', ls.map((l) => l.name), ['Back', 'Back neck', 'Sleeve', 'Right sleeve']);
   eq('two on the back photo, two on the front', ls.map((l) => l.side).join(''), 'bbff');
   eq('the right sleeve mirrors the catalog sleeve across the photo', ls[3].box.map((v) => Math.round(v * 10000) / 10000), [0.0707, 0.3151, 0.0931, 0.0918]);
-  eq('the extra spots offered: the catalog three plus the other sleeve', U.extraSpots(P), ['Back', 'Back neck', 'Sleeve', 'Right sleeve']);
+  eq('the extra spots offered: the front, the catalog three and the other sleeve', U.extraSpots(P), ['Front', 'Back', 'Back neck', 'Sleeve', 'Right sleeve']);
+  // The same spot more than once: each repeat starts just below the last.
+  const P2 = { s: 'PC380', ch: 1, fcb: [0.29, 0.2, 0.4, 0.3], lcb: [0.55, 0.22, 0.13, 0.18], loc: P.loc };
+  const two = { placement: 'Left chest', second_logo: 'Back', more: [{ at: 'Back' }, { at: 'Back' }, { at: 'Front' }] };
+  const tl = U.locsOf(two, P2, null, 'Navy');
+  eq('three logos on the back, each below the last, never on top', tl.slice(0, 3).map((l) => Math.round(l.box[1] * 1000)), [101, 469, 650]);
+  eq('a third that would run off the photo holds at the bottom', tl[2].box[1] + tl[2].box[3] <= 0.97 + 1e-9, true);
+  eq('a second front logo starts below the main one, in its own box', tl[3].side + ' ' + tl[3].box.map((v) => Math.round(v * 1000)).join(','), 'f 550,427,130,180');
+  eq('a move still wins over the stacking', U.locOf({ second_logo: 'Back', more: [{ at: 'Back', boxes: { '*': [0.1, 0.5, 0.2, 0.1] } }] }, P2, null, 'Navy', 'm0').box, [0.1, 0.5, 0.2, 0.1]);
+  eq('a hat with no catalog spots can still take a second front logo', U.locsOf({ more: [{ at: 'Front' }] }, { pb: [0.3, 0.3, 0.4, 0.2] }, null, 'X').map((l) => l.side), ['f']);
   eq('no charge unless one is set: the price is the garment price', U.sellPrice(it), 25);
   it.charge2 = 3; it.more[1].charge = 2.5;
   eq('charges add to what every unit sells for', [U.logoCharges(it), U.sellPrice(it)], [5.5, 30.5]);

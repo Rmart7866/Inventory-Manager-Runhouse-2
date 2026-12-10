@@ -1104,25 +1104,29 @@ var TR = {
     },
 
     // ---------- extra logos (owner, 2026-12-10) ----------
-    // Any number of extra logos per product, one per spot: back, back neck,
-    // sleeve, the other sleeve. No charge unless staff type one, and a charge
+    // Any number of extra logos per product, on any spot, the same spot as
+    // often as staff like: front, back, back neck, sleeve, the other sleeve. No charge unless staff type one, and a charge
     // is added to what every unit sells for (TR.U.sellPrice).
     extrasHtml: function (it, i, p, slots) {
         var spots = TR.U.extraSpots(p); if (!spots.length) return '';
-        var ex = TR.U.extrasOf(it), used = ex.map(function (e) { return e.at; }), sel = TR.selColor(it);
+        var ex = TR.U.extrasOf(it), sel = TR.selColor(it);
         var rows = ex.map(function (e, n) {
             var m = TR.U.moreOf(it, e.which);
             var pick = e.which === 'x' ? (sel && ((it.logoBy || {})[sel] || {}).x) || it.logo2 : (sel && m.by && m.by[sel]) || m.logo;
             var id = i + '-' + e.which, ch = TR.U.chargeOf(it, e.which);
             return '<div class="bar"><span class="where">' + (n ? 'Logo ' + (n + 2) : 'Second logo') + '</span>' +
-                '<select id="lat-' + id + '" aria-label="Where this logo prints">' + spots.filter(function (k) { return k === e.at || used.indexOf(k) < 0; })
+                '<select id="lat-' + id + '" aria-label="Where this logo prints">' + spots
                     .map(function (k) { return '<option' + (k === e.at ? ' selected' : '') + '>' + TR.esc(k) + '</option>'; }).join('') + '</select>' +
                 '<button class="btn" type="button" data-placex="' + TR.esc(e.which) + '">Move</button>' +
                 (slots.length > 1 ? TR.logoSelect('lx-' + id, pick, e.at) : '') +
                 '<label class="sub" for="lch-' + id + '">Charge $</label><input type="number" min="0" step="0.01" id="lch-' + id + '" value="' + (ch || '') + '" placeholder="0" style="width:70px" title="Added to the price of every unit. Blank or 0 is no charge.">' +
                 '<button class="btn" type="button" data-rmx="' + TR.esc(e.which) + '">Remove</button></div>';
         }).join('');
-        var free = spots.filter(function (k) { return used.indexOf(k) < 0; });
+        // Every spot, every time: a spot can carry more than one logo. The
+        // Worker keeps the second logo plus six more (teamreq.js), so the page
+        // stops offering at seven rather than let an eighth vanish on save.
+        var MAX = 7, free = ex.length < MAX ? spots : [];
+        if (!free.length) return rows + '<p class="sub" style="margin:6px 0 0">' + MAX + ' extra logos is the most one product can carry.</p>';
         var add = free.length ? '<div class="bar"><span class="where">' + (ex.length ? 'Another logo' : 'Second logo') + '</span><select id="ladd-' + i + '" aria-label="Add a logo"><option value="">' + (ex.length ? 'Add a logo...' : 'None') + '</option>' +
             free.map(function (k) { return '<option>' + TR.esc(k) + '</option>'; }).join('') + '</select>' +
             (ex.length ? '' : '<span class="sub">no charge unless you set one</span>') + '</div>' : '';
@@ -2013,7 +2017,7 @@ var TR = {
             var cat = TR.st.CAT[p.s], pl = TR.U.plCode(it.placement, cat), ls = TR.locs(it, p);
             it.colors.forEach(function (n) {
                 add(TR.logoOf(it, p, n, 'f'), pl);
-                ls.forEach(function (l) { add(TR.logoOf(it, p, n, l.which), TR.U.plCode(l.name, cat)); });
+                ls.forEach(function (l) { add(TR.logoOf(it, p, n, l.which), l.name === 'Front' ? pl : TR.U.plCode(l.name, cat)); });
             });
         });
         return need;

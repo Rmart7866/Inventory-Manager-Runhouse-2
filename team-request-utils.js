@@ -263,23 +263,42 @@ var TeamReqUtils = {
         var m = /^m(\d+)$/.exec(which || '');
         return m && item && item.more ? item.more[Number(m[1])] || null : null;
     },
-    // The spots an extra logo can go: the catalog's own (Back, Back neck,
-    // Sleeve), plus the other sleeve, mirrored, wherever the catalog has one.
-    // The catalog's "Sleeve" is the wearer's LEFT, on the right of the front
-    // photo, the same spot a left sleeve name uses.
+    // The spots an extra logo can go: the front (a second chest logo), the
+    // catalog's own (Back, Back neck, Sleeve), and the other sleeve, mirrored,
+    // wherever the catalog has one. The catalog's "Sleeve" is the wearer's
+    // LEFT, on the right of the front photo, the same spot a left sleeve name
+    // uses. A spot can be used AS OFTEN AS STAFF LIKE (owner, 2026-12-10:
+    // "should be able to add multiple on the spot"); see stackAt.
     extraSpots: function (p) {
-        var ks = Object.keys((p && p.loc) || {});
+        var ks = ['Front'].concat(Object.keys((p && p.loc) || {}));
         if (p && p.loc && p.loc.Sleeve) ks.push('Right sleeve');
         return ks;
+    },
+    // A second logo on a spot that already has one starts just BELOW it, not
+    // on top of it where it would hide the first, and staff drag it from
+    // there. k is how many logos sit on that spot before this one. Clamped to
+    // the photo; past the bottom it holds at the bottom, which Move fixes.
+    stackAt: function (b, k) {
+        if (!b || !k) return b;
+        var y = Math.min(b[1] + k * b[3] * 1.15, Math.max(0, 0.97 - b[3]));
+        var out = [b[0], y, b[2], b[3]]; if (b[4]) out.push(b[4]);
+        return out;
     },
     mirror: function (b) { if (!b) return b; var m = [Math.max(0, 1 - b[0] - b[2]), b[1], b[2], b[3]]; if (b[4]) m.push(-b[4]); return m; },
     // One extra logo: where it prints, on which photo, for this colour.
     locOf: function (item, p, tpl, color, which) {
         var m = which === 'x' ? null : this.moreOf(item, which);
         var name = which === 'x' ? item && item.second_logo : m && m.at;
-        if (!name || !p || !p.loc) return null;
-        var right = name === 'Right sleeve', l = p.loc[right ? 'Sleeve' : name];
-        if (!l) return null;
+        if (!name || !p) return null;
+        // The front spot is the item's own front box, the one the main logo
+        // starts in, so it exists on every garment, hats and bags included.
+        var front = name === 'Front';
+        var right = name === 'Right sleeve', l = front ? ['f', this.templateBox(tpl, p, item.placement) || this.defaultBox(p, item.placement)] : p.loc && p.loc[right ? 'Sleeve' : name];
+        if (!l || !l[1]) return null;
+        // How many logos sit on this spot before this one: earlier extras on
+        // it, and on the front, the main logo too.
+        var ex = this.extrasOf(item), k = front ? 1 : 0;
+        for (var n = 0; n < ex.length && ex[n].which !== which; n++) if (ex[n].at === name) k++;
         // Most specific first: this colour's own spot, then where this store
         // moved it for every colour ("Move" on that logo's row), then a box
         // staff changed for the style on the Placements tab, then the catalog's.
@@ -287,7 +306,7 @@ var TeamReqUtils = {
         var bx = which === 'x' ? item.boxes2 : m.boxes;
         var own = bx && ((color && bx[color]) || bx['*']);
         var base = z && tpl && tpl[z] ? tpl[z] : l[1];
-        return { name: name, side: l[0], box: own || (right ? this.mirror(base) : base), which: which };
+        return { name: name, side: l[0], box: own || this.stackAt(right ? this.mirror(base) : base, k), which: which };
     },
     // AN EXTRA LOGO MAY CARRY A CHARGE, and by default carries none (owner,
     // 2026-12-10, two separate asks: extra logos at no charge, and a charge
