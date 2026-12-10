@@ -147,3 +147,15 @@ You must already be logged in to HOKA's B2B site in the same Chrome.
     node extensions/order-prep/test/newbalance.mjs     # New Balance: our SKU is NB's size key, the account, and the guard
     node extensions/order-prep/test/altra.mjs          # Altra: our SKU is Altra's stock key, one account, Fall 26, the guard
     node extensions/order-prep/test/saucony.mjs        # Saucony and Merrell: our SKU and UPC to Envoy's cart, the account, and the guard
+
+## Puma
+
+`puma.js`, on pumab2b.com. Puma is the same Elastic Suite as New Balance and
+Altra, and its "Master / ATS" catalog opens like New Balance's drop ship
+catalog: one grid of size boxes keyed by Puma's own stock key, which IS our
+SKU (`312128-03-7.5`, style, colour, size). Measured 2026-12-10: 21 of 21
+submitted drop ships went in Master / ATS with PO `<order>_<Lastname>`, the
+login reaches one account, and every active Puma variant that has a SKU
+(2,568 of 2,665) reads. The checkout half is New Balance's and the first real
+Puma draft is the first time it runs on Puma, so it stops on anything
+unexpected and says which step.

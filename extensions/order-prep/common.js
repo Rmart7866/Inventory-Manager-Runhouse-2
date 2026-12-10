@@ -350,6 +350,29 @@
     return [...g.values()];
   }
 
+  // Puma: our SKU IS Puma's grid key, style-colour-size, "312128-03-7.5"
+  // (measured on the Master / ATS grid and on three submitted drop ships,
+  // 2026-12-10). Six digit style, two digit colour, and the size as Puma
+  // spells it, so nothing is rebuilt: the key is our SKU in capitals.
+  function pumaLine(line) {
+    const s = String((line && line.sku) || '').trim().toUpperCase();
+    const m = /^(\d{6})-(\d{2})-([0-9A-Z.]{1,5})$/.exec(s);
+    if (!m) return null;
+    return { style: m[1], colour: m[2], size: m[3], key: s };
+  }
+  function pumaGroups(lines) {
+    const g = new Map();
+    for (const l of lines) {
+      const a = pumaLine(l);
+      if (!a) throw new Error((l.title || l.sku) + ' has a SKU this cannot read as a Puma size (' + l.sku + ')');
+      const k = a.style + '-' + a.colour + '-';
+      if (!g.has(k)) g.set(k, { style: a.style, colour: a.colour, prefix: k, title: l.title, pairs: [] });
+      const p = g.get(k).pairs.find((x) => x.key === a.key);
+      if (p) p.qty += l.qty; else g.get(k).pairs.push({ key: a.key, qty: l.qty, size: a.size, title: l.title, variant: l.variant || '' });
+    }
+    return [...g.values()];
+  }
+
   const US_STATES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico' };
   function stateMatches(optionText, code) {
     const c = String(code || '').toUpperCase(), name = US_STATES[c];
@@ -360,5 +383,5 @@
     return new RegExp('(^|[^A-Za-z ])\\s*' + name + '\\s*($|[^A-Za-z])', 'i').test(t) || t.toLowerCase() === name.toLowerCase();
   }
 
-  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, nbLine, nbGroups, altraLine, altraGroups, US_STATES, stateMatches };
+  root.RHPrep = { FORBIDDEN, sleep, visible, waitFor, safeClick, safePress, setVal, typeInto, esc, byLabel, banner, onModel, onArticle, onSize, onCardFits, onSearchName, onColour, onPickBox, brooksLine, brooksGroups, asicsLine, asicsGroups, sauconyLine, sauconyGroups, sauconyUpcMatch, merrellLine, merrellGroups, nbLine, nbGroups, altraLine, altraGroups, pumaLine, pumaGroups, US_STATES, stateMatches };
 })(typeof window !== 'undefined' ? window : globalThis);

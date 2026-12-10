@@ -24,6 +24,8 @@ const CARTS = {
   newbalance: { url: 'https://newbalanceus.elasticsuite.com/', match: 'https://newbalanceus.elasticsuite.com/*' },
   // Altra is the same Elastic Suite; altra.js starts a new Fall 26 order itself.
   altra: { url: 'https://b2b.altrarunning.com/', match: 'https://b2b.altrarunning.com/*' },
+  // Puma too; puma.js starts a new Master / ATS order itself.
+  puma: { url: 'https://pumab2b.com/', match: 'https://pumab2b.com/*' },
 };
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
