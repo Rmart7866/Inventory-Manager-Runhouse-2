@@ -124,6 +124,27 @@ export function planProduct(team, tag, spec) {
   return { style: spec.style, title, handle, productType, sizes, colors, price, tag, names, main, variants: sizes.length * colors.length * (names ? 2 : 1) };
 }
 
+// A line that cannot have its style's plain address gets a name of its own:
+// its logo codes ("... (PC78H) - B132"); if another line of the style has the
+// same codes, the codes and its colours ("... - LA27-20 - Cobalt Burst"), so
+// two colourways of one design read as what they are; a number only as the
+// last resort, and then 2 first. It used to number straight away, starting at
+// 3 (LA 2027, 2026-12-10: "Women's Road SS Top (2012D371) - LA27-20 3").
+export function codesOf(spec) {
+  return [...new Set((spec.logoCodes || []).map((c) => String(c).toUpperCase()).filter(Boolean))].sort();
+}
+export function distinctPlan(team, tag, spec, taken) {
+  const codes = codesOf(spec).join('/');
+  const colours = (spec.colors || []).map((c) => String(c.name)).join('/');
+  const tries = [];
+  if (codes) tries.push(codes);
+  if (codes && colours && colours.length <= 60) tries.push(codes + ' - ' + colours);
+  for (let n = 2; n < 20; n++) tries.push(codes ? codes + ' ' + n : String(n));
+  let pl = null;
+  for (const ed of tries) { pl = planProduct(team, tag, { ...spec, edition: ed }); if (!taken.has(pl.handle)) break; }
+  return pl;
+}
+
 // NAMES, the same shape as the live Canton parkas so the "personalized"
 // template drives it with no change: option "Personalization" with values
 // "No Name" and "Add Name (+$15)", the Add Name variant priced that much
@@ -236,7 +257,9 @@ export function existingStoreInfo(col) {
   const styles = new Set(), byStyle = {};
   for (const n of ((col && col.products && col.products.nodes) || [])) {
     // "(PC78H)" at the end, or "(PC78H) - B132" for a second logo edition.
-    const m = String(n.title).match(/\(([A-Za-z0-9]+)\)(\s*-\s*[A-Z0-9/ ]+)?\s*$/);
+    // Codes can carry hyphens ("LA27-20") and a colour ("LA27-20 - Cobalt
+    // Burst"), so anything after the last bracket that is not a bracket.
+    const m = String(n.title).match(/\(([A-Za-z0-9]+)\)(\s*-\s*[^()]+)?\s*$/);
     if (!m) continue;
     const s = m[1].toUpperCase();
     styles.add(s);
@@ -250,7 +273,9 @@ export async function handleBuild(request, env) {
   try { b = await request.json(); } catch { b = null; }
   if (!b || !Array.isArray(b.products)) return { status: 400, body: { error: 'Expected { id, products: [...], dryRun }' } };
   if (b.products.length === 0) return { status: 400, body: { error: 'Nothing to build' } };
-  if (b.products.length > 60) return { status: 400, body: { error: 'At most 60 products per build' } };
+  // The cap is on what is CREATED (checked after planning), so a big store
+  // that already has most of its lines built can still add to them.
+  if (b.products.length > 200) return { status: 400, body: { error: 'At most 200 lines per request' } };
   const rec = await readRec(env, b.id);
   if (!rec) return { status: 404, body: { error: 'Request not found' } };
   const client = createShopifyClient(env);
@@ -281,11 +306,7 @@ export async function handleBuild(request, env) {
   for (const spec of b.products) {
     const st = String(spec.style).toUpperCase();
     let plan = planProduct(team, tag, spec);
-    if (carried.has(st)) {
-      const codes = [...new Set((spec.logoCodes || []).map((c) => String(c).toUpperCase()).filter(Boolean))].sort();
-      plan = planProduct(team, tag, { ...spec, edition: codes.length ? codes.join('/') : '2' });
-      for (let n = 3; usedHandles.has(plan.handle) && n < 20; n++) plan = planProduct(team, tag, { ...spec, edition: codes.length ? codes.join('/') + ' ' + n : String(n) });
-    }
+    if (carried.has(st)) plan = distinctPlan(team, tag, spec, usedHandles);
     usedHandles.add(plan.handle);
     all.push(plan);
   }
@@ -326,7 +347,6 @@ export async function handleBuild(request, env) {
   try {
     const groups = new Map();
     plans.forEach((pl, i) => { if (!groups.has(pl.handle)) groups.set(pl.handle, []); groups.get(pl.handle).push(i); });
-    const codesOf = (i) => [...new Set(((b.products[i] && b.products[i].logoCodes) || []).map((c) => String(c).toUpperCase()).filter(Boolean))].sort();
     const moved = [], taken = new Set(plans.map((pl) => pl.handle));
     for (const [h, idx] of groups) {
       if (idx.length === 1 && !existing.has(h)) continue;
@@ -338,18 +358,37 @@ export async function handleBuild(request, env) {
         let bestCost = Infinity;
         for (const i of idx) { const c = lineCost(plans[i], vals); if (c < bestCost) { bestCost = c; keep = i; } }
       }
+      // The line keeping the address will SAY its codes in its title (below),
+      // so another line with the same codes must not take that name too.
+      const kc = codesOf(b.products[keep] || {});
+      if (kc.length) taken.add(planProduct(team, tag, { ...b.products[keep], edition: kc.join('/') }).handle);
       for (const i of idx) {
         if (i === keep) continue;
-        const c = codesOf(i);
-        let n = 2, pl = planProduct(team, tag, { ...b.products[i], edition: c.length ? c.join('/') : '2' });
-        while (taken.has(pl.handle) && n < 20) pl = planProduct(team, tag, { ...b.products[i], edition: (c.length ? c.join('/') + ' ' : '') + (++n) });
+        const pl = distinctPlan(team, tag, b.products[i], taken);
         taken.add(pl.handle); plans[i] = pl; moved.push(pl.handle);
       }
     }
     if (moved.length) for (const x of await existingProductHandles(client, moved)) existing.add(x);
+    // The logo code in the TITLE, the same way on every product of a style
+    // that is in the store more than once (bug report 2026-12-16: "sometimes
+    // the logo code is in the name of the product, and others it goes in the
+    // variant"). The line keeping the plain address used to be the odd one
+    // out. Title only: its handle stays, so it still finds the product a
+    // previous build made at that address.
+    const perStyle = {};
+    plans.forEach((pl) => { perStyle[pl.style] = (perStyle[pl.style] || 0) + 1; });
+    plans.forEach((pl, i) => {
+      const c = codesOf(b.products[i] || {});
+      if ((perStyle[pl.style] > 1 || carried.has(String(pl.style).toUpperCase())) && c.length && !/\)\s*-\s*[^()]+$/.test(pl.title)) {
+        pl.title = planProduct(team, tag, { ...b.products[i], edition: c.join('/') }).title;
+      }
+    });
   } catch (e) {
     return { status: 502, body: { error: 'Could not read an existing product\'s logos, so nothing was built. ' + String(e && e.message || e) } };
   }
+
+  const toMake = plans.filter((p) => !existing.has(p.handle)).length;
+  if (toMake > 60) return { status: 400, body: { error: 'At most 60 new products per build, and this would make ' + toMake + '. Build part of the list, then the rest.' } };
 
   const plan = {
     collection: { ...collection, exists: !!colExisting || !!update },

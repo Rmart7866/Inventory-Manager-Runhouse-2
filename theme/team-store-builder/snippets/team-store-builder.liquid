@@ -291,11 +291,14 @@ function showLogo(k){var L=S.logos[k],pv=$('pv-'+k),st=$('st-'+k);
   st.className='st2'+(L.state==='ok'?' ok2':L.state==='err'?' bad':'');
   st.innerHTML=esc(L.name)+' &middot; '+(L.state==='ok'?(L.fromStore?'From your store &#10003;':'Uploaded &#10003;'):L.state==='err'?'Upload failed. Try again, or email it to teamstores@therunhouse.com':'Uploading...')+(L.img?'':'<br>Previews need PNG, JPG or SVG. We\'ll still use this file for your store.')+' <a href="#" data-rm="'+k+'">Remove</a>';
   var a=st.querySelector('[data-rm]');if(a)a.onclick=function(e){e.preventDefault();delete S.logos[k];delete RAW[k];$('file-'+k).value='';recReset();save();showLogo(k)}}
-function pick(k){var f=$('file-'+k).files[0];if(!f)return;if(f.size>20*1024*1024){$('st-'+k).textContent='That file is over 20MB. Please use a smaller file.';$('st-'+k).className='st2 bad';return}
+function pick(k){var f=$('file-'+k).files[0];if(!f)return;if(f.size>20*1024*1024){$('st-'+k).textContent='That file is over 20MB. Please use a smaller file.';$('st-'+k).className='st2 bad';return}useFile(k,f)}
+/* useFile: the one path a logo file takes, picked on the computer or taken
+   from our Drive folder (driveLogos). x marks a Drive one as the store's. */
+function useFile(k,f,x){
   /* rec is THIS pick. Pick file A then file B quickly and A's preview or
      upload can finish last; without the identity check it wrote A's
      image or URL onto B's record, so the wrong logo was submitted. */
-  var rec={name:f.name,state:'up',forStore:S.mode==='upd'?(S.store?S.store.h:'*'):''};RAW[k]=f;S.logos[k]=rec;showLogo(k);
+  var rec={name:f.name,state:'up',forStore:S.mode==='upd'?(S.store?S.store.h:'*'):''};if(x){rec.fromStore=true;rec.fromDrive=true;rec.store=x}RAW[k]=f;S.logos[k]=rec;showLogo(k);
   processLogo(f,S.opt.rmbg,function(img,wimg,sm){if(S.logos[k]!==rec)return;rec.img=img;rec.smp=sm;save();showLogo(k);recReset();if(k==='main')autoColors()});
   upload(f,function(u){if(S.logos[k]!==rec)return;rec.url=u;rec.state=u?'ok':'err';save();showLogo(k)});
 }
@@ -485,15 +488,30 @@ function loadStore(){var st=S.store;if(!st){$('scur').innerHTML='';return}
       '<p class="sbn" style="margin:8px 0 0">We\'ll mark these items when you pick products, so you only add what\'s new.</p><div class="sug" id="sug"></div></div>';renderSug();
     $('schg').onclick=function(){clearStoreLogos();S.store=null;S.have={};S.team.team='';$('f-store').value='';$('scur').innerHTML='';save();$('f-store').focus()}}).catch(function(){
     $('scur').innerHTML='<div class="scur"><b>'+esc(st.n)+'</b><p class="sbn" style="margin:6px 0 0">We couldn\'t load your current items, but you can still add new ones.</p></div>'})}
-function clearStoreLogos(){var ch=false;LK.forEach(function(k){if(S.logos[k]&&S.logos[k].fromStore){delete S.logos[k];ch=true}});if(ch){S.ex=0;LK.forEach(showLogo);showSlots();recReset();save()}}
+function clearStoreLogos(){var dv=$('drv-main');if(dv)dv.innerHTML='';var ch=false;LK.forEach(function(k){if(S.logos[k]&&S.logos[k].fromStore){delete S.logos[k];ch=true}});if(ch){S.ex=0;LK.forEach(showLogo);showSlots();recReset();save()}}
 var SLP=null;function getSL(){return SLP||(SLP=fetch(D.slurl,{mode:'cors'}).then(function(r){return r.json()}).catch(function(){SLP=null;return{}}))}
 function storeLogos(st){if(!D.slurl)return;getSL().then(function(SL){storeLogos2(st,SL)})}
-function storeLogos2(st,SL){var L=(SL||{})[st.h];if(!L||!L.length){if(!haveLogos().length)$('st-main').innerHTML='We don\'t have this store\'s logo files online yet. Upload your logo here if you\'d like to see it on the previews, or skip it and we\'ll use the logos on file.';return}L=L.map(function(x){return[/^https?:/.test(x[0])?x[0]:'https://cdn.shopify.com/s/files/1/0631/6877/4399/files/'+x[0],x[1]]});var dropped=false;LK.forEach(function(k){var x=S.logos[k];if(x&&!x.fromStore&&x.forStore!==st.h&&x.forStore!=='*'){delete S.logos[k];delete RAW[k];try{$('file-'+k).value=''}catch(e){}dropped=true}});if(dropped){LK.forEach(showLogo);save()}if(LK.some(function(k){return S.logos[k]&&!S.logos[k].fromStore}))return;
+function storeLogos2(st,SL){var L=(SL||{})[st.h];if(!L||!L.length){if(!haveLogos().length){$('st-main').innerHTML='We don\'t have this store\'s logo files online yet. Upload your logo here if you\'d like to see it on the previews, or skip it and we\'ll use the logos on file.';driveLogos(st)}return}L=L.map(function(x){return[/^https?:/.test(x[0])?x[0]:'https://cdn.shopify.com/s/files/1/0631/6877/4399/files/'+x[0],x[1]]});var dropped=false;LK.forEach(function(k){var x=S.logos[k];if(x&&!x.fromStore&&x.forStore!==st.h&&x.forStore!=='*'){delete S.logos[k];delete RAW[k];try{$('file-'+k).value=''}catch(e){}dropped=true}});if(dropped){LK.forEach(showLogo);save()}if(LK.some(function(k){return S.logos[k]&&!S.logos[k].fromStore}))return;
   if(LK.some(function(k){return S.logos[k]&&S.logos[k].fromStore&&S.logos[k].store===st.h}))return;clearStoreLogos();
   $('st-main').textContent='Loading your store\'s logos...';
   Promise.all(L.slice(0,5).map(function(x){return procUrl(x[0],'off')})).then(function(arr){var i=0;if(!S.store||S.store.h!==st.h)return;
     arr.forEach(function(Lg,j){if(!Lg)return;Lg.name=L[j][1];Lg.fromStore=true;Lg.store=st.h;Lg.state='ok';S.logos[LK[i++]]=Lg});
     S.ex=Math.max(0,i-2);LK.forEach(showLogo);showSlots();recReset();save();renderSug();if(i)note('Loaded '+i+' logo'+(i==1?'':'s')+' from your store')})}
+/* A store with no prepared logo list: look in OUR team logo folder for
+   logos named like the store, and let the customer tap the ones to use
+   (owner, 2026-12-16, existing stores only). The Worker searches by the
+   store's own title, so the builder sends a store handle and nothing else.
+   Any failure leaves the upload box exactly as it was. */
+var DRV='https://runhouse-inventory-worker.ryan-486.workers.dev/team-requests/drive/public?store=';
+function driveLogos(st){var box=$('drv-main');if(!box){box=document.createElement('div');box.id='drv-main';box.className='drv';$('up-main').insertAdjacentElement('afterend',box)}box.innerHTML='';
+  fetch(DRV+encodeURIComponent(st.h),{mode:'cors'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j||!j.files||!j.files.length||!S.store||S.store.h!==st.h)return;
+    $('st-main').innerHTML='We found logos for your store in our files. Tap the ones to use, or upload a new one.';
+    box.innerHTML='<p class="sbn" style="margin:8px 0 6px"><b>From our files</b></p><div class="drvg" style="display:flex;flex-wrap:wrap;gap:8px"></div>';var g=box.querySelector('.drvg');
+    j.files.forEach(function(f){var b=document.createElement('button');b.type='button';b.title=f.name;b.style.cssText='width:84px;height:84px;padding:4px;border:1px solid #dde2e8;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center';b.innerHTML='<span class="sbn">...</span>';g.appendChild(b);
+      fetch(DRV+encodeURIComponent(st.h)+'&kind=thumb&id='+encodeURIComponent(f.id),{mode:'cors'}).then(function(r){return r.ok?r.blob():null}).then(function(bl){b.innerHTML=bl?'<img alt="" style="max-width:100%;max-height:100%">':'<span class="sbn">'+esc(f.name.slice(0,14))+'</span>';if(bl)b.firstChild.src=URL.createObjectURL(bl)}).catch(function(){});
+      b.onclick=function(){if(b.disabled)return;var k=LK.filter(function(x){return !S.logos[x]})[0];if(!k){note('You can use up to 5 logos');return}b.disabled=true;b.style.outline='3px solid #2b7fff';
+        fetch(DRV+encodeURIComponent(st.h)+'&kind=file&id='+encodeURIComponent(f.id),{mode:'cors'}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(bl){if(!S.store||S.store.h!==st.h)return;
+          useFile(k,new File([bl],f.name.replace(/[^\w .()-]/g,''),{type:bl.type||'image/png'}),st.h);if(LK.indexOf(k)>1)S.ex=Math.max(S.ex||0,LK.indexOf(k)-1);showSlots();save()}).catch(function(){b.disabled=false;b.style.outline='';note('That logo could not be loaded. Try again, or upload it.')})}})}).catch(function(){})}
 function setMode(m){S.mode=m==='upd'?'upd':'new';root.classList.toggle('upd',S.mode==='upd');
   $('mode').querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.m===S.mode)});
   $('h-team').textContent=S.mode==='upd'?'Your store':'Your team';

@@ -651,5 +651,81 @@ console.log('\nUpdate products this page built (2026-11-24)');
   globalThis.fetch = realFetch;
 }
 
+console.log('\nOne style, many logos and colours: LA 2027 (bug report 2026-12-16)');
+{
+  const { distinctPlan } = await import('../src/teamreq-build.js');
+  // The LA 2027 store's shape: one tee printed with LA27-20 in Cream and in
+  // Cobalt Burst, and with LA27-14 in Black. Built 2026-12-10 the Cobalt one
+  // came out "- LA27-20 3", and only the later lines carried a code at all.
+  const tee = (codes, colour) => ({ style: '2012D371', name: "ASICS Women's Road SS Top", category: 'Short Sleeve T-Shirts', sizes: ['M'], price: 40, logoCodes: codes, colors: [{ name: colour, label: colour + ' (' + codes[0] + ' (FC))' }] });
+  const taken = new Set(['t-asics-women-s-road-ss-top-2012d371-la27-20']);
+  const p = distinctPlan('T', 't', tee(['LA27-20'], 'Cobalt Burst'), taken);
+  check('the same codes twice are told apart by colour, never a number', p.title === "T - ASICS Women's Road SS Top (2012D371) - LA27-20 - Cobalt Burst" && !/ \d$/.test(p.title), p.title);
+  const n = distinctPlan('T', 't', { ...tee([], 'Navy') }, new Set(['t-asics-women-s-road-ss-top-2012d371-2']));
+  check('with no codes the number starts at 2, then 3', distinctPlan('T', 't', tee([], 'Navy'), new Set()).title.endsWith(' - 2') && n.title.endsWith(' - 3'), n.title);
+  const info = existingStoreInfo({ ruleSet: { rules: [{ column: 'TAG', relation: 'EQUALS', condition: 'la27' }] }, products: { nodes: [
+    { title: "2027 LA - ASICS Women's Road SS Top (2012D371) - LA27-20", handle: 'a' },
+    { title: "2027 LA - ASICS Men's Road SS Top (2011D453) - LA27-20 - Foggy Teal", handle: 'b' } ] } });
+  check('a store whose codes carry hyphens still says which styles it carries', info.styles.has('2012D371') && info.styles.has('2011D453'), JSON.stringify([...info.styles]));
+
+  globalThis.fetch = async (u, init = {}) => {
+    if (String(u).includes('/oauth/access_token')) return new Response(JSON.stringify({ access_token: 't', expires_in: 3600 }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ data: { products: { nodes: [] }, collectionByHandle: null, productByHandle: null, publications: { nodes: [] } } }));
+  };
+  let r = await call('/team-requests/create', { method: 'POST', headers: STAFF, body: { mode: 'new', team: 'Zz LA', by: 'Ryan' } });
+  const id = (await r.json()).id;
+  r = await call('/team-requests/build', { method: 'POST', headers: STAFF, body: { id, dryRun: true, products: [tee(['LA27-20'], 'Cream'), tee(['LA27-20'], 'Cobalt Burst'), tee(['LA27-14'], 'Black')] } });
+  const j = await r.json();
+  const t = ((j.plan && j.plan.products) || []).map((x) => x.title);
+  check('every product of the style says its code in the title, the first too', t[0] === "Zz LA - ASICS Women's Road SS Top (2012D371) - LA27-20" && t[2] === "Zz LA - ASICS Women's Road SS Top (2012D371) - LA27-14", JSON.stringify(t));
+  check('and the same code in a second colour names the colour', t[1] === "Zz LA - ASICS Women's Road SS Top (2012D371) - LA27-20 - Cobalt Burst", JSON.stringify(t));
+  check('three lines, three addresses', new Set(j.plan.products.map((x) => x.handle)).size === 3);
+  const one = { style: 'PC54', name: 'Tee', category: 'Short Sleeve T-Shirts', sizes: ['M'], price: 25, colors: [{ name: 'Navy' }] };
+  r = await call('/team-requests/build', { method: 'POST', headers: STAFF, body: { id, dryRun: true, products: [one] } });
+  check('a style listed once keeps its plain name', (await r.json()).plan.products[0].title === 'Zz LA - Tee (PC54)');
+  r = await call('/team-requests/build', { method: 'POST', headers: STAFF, body: { id, dryRun: true, products: Array.from({ length: 61 }, (_, k) => ({ ...one, style: 'S' + k })) } });
+  check('more than 60 NEW products is refused, saying how many', r.status === 400 && /61/.test((await r.json()).error));
+  globalThis.fetch = realFetch;
+}
+
+console.log('\nExisting store logos from Drive, customer builder (2026-12-16)');
+{
+  const { storeSearches } = await import('../src/teamreq-drive.js');
+  check('a store title searches its distinctive words, then the two longest', JSON.stringify(storeSearches('Walpole Cross Country Team Store')) === '["walpole cross country","walpole country"]', JSON.stringify(storeSearches('Walpole Cross Country Team Store')));
+  check('never one short word on its own', storeSearches('XC Team Store').length === 0 && JSON.stringify(storeSearches('Canton Store')) === '["canton"]');
+  const SHOP = 'https://www.therunhouse.com';
+  ENV.DRIVE_SCRIPT_URL = 'https://script.google.com/macros/s/X/exec'; ENV.DRIVE_KEY = 'drive-key-test';
+  const asked = [];
+  globalThis.fetch = async (u, init = {}) => {
+    if (String(u).includes('/oauth/access_token')) return new Response(JSON.stringify({ access_token: 't', expires_in: 3600 }), { headers: { 'Content-Type': 'application/json' } });
+    if (String(u).includes('script.google.com')) {
+      const q = new URL(String(u)).searchParams; asked.push(q.get('action') + ':' + (q.get('q') || q.get('id')));
+      if (q.get('action') === 'search') return new Response(JSON.stringify({ files: [
+        { id: 'a'.repeat(20), name: 'canton volleyball (C081).png', mime: 'image/png' },
+        { id: 'b'.repeat(20), name: 'canton volleyball (C081).ai', mime: 'application/postscript' } ] }));
+      return new Response(JSON.stringify({ mime: 'image/png', data: 'iVBORw0K' }));
+    }
+    const b = JSON.parse(init.body || '{}');
+    return new Response(JSON.stringify({ data: { collectionByHandle: b.variables && b.variables.h === 'canton-volleyball' ? { title: 'Canton Volleyball Team Store' } : null } }));
+  };
+  const get = (q, origin = SHOP) => call('/team-requests/drive/public?' + q, { headers: origin ? { Origin: origin } : {} });
+  let r = await get('store=canton-volleyball', null);
+  check('only the storefront may ask', r.status === 403);
+  r = await get('store=canton-volleyball');
+  let j = await r.json();
+  check('a store gets its own logos, searched by its title, images only', r.status === 200 && j.files.length === 1 && j.files[0].name.includes('C081') && asked.includes('search:canton volleyball'), JSON.stringify(j));
+  check('no search words can be sent: the store handle is all it takes', !('q' in j) && JSON.stringify(asked).indexOf('drive-key') < 0);
+  r = await get('store=' + encodeURIComponent('canton volleyball'));
+  check('a made up handle is refused', r.status === 400);
+  r = await get('store=no-such-store');
+  check('a handle that is not a store finds nothing', r.status === 404);
+  r = await get('store=canton-volleyball&id=' + 'b'.repeat(20) + '&kind=file');
+  check('a file outside that store\'s images is refused', r.status === 404);
+  r = await get('store=canton-volleyball&id=' + 'a'.repeat(20) + '&kind=file');
+  check('one of its logos comes back as an image', r.status === 200 && r.headers.get('Content-Type') === 'image/png' && (await r.arrayBuffer()).byteLength === 6);
+  delete ENV.DRIVE_SCRIPT_URL; delete ENV.DRIVE_KEY;
+  globalThis.fetch = realFetch;
+}
+
 console.log(failures ? `\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

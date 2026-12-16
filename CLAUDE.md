@@ -2176,6 +2176,29 @@ to the contact form email only if that save fails. Staff work them in
   His Logo Placement Tool sets per style default boxes on DIFFERENT photos
   than the catalog's 420 px ones; they must be mapped through each garment's
   outline before going into the catalog.
+- **Bug report 2026-12-16, fixed** (LA 2027 store, built 2026-12-10).
+  (1) A second product of a style with the SAME logo codes was numbered,
+  starting at 3 ("... - LA27-20 3"); it is now named by its colour ("... -
+  LA27-20 - Cobalt Burst"), a number only as a last resort, from 2
+  (`distinctPlan`). (2) Only the later products of a style said their code
+  in the title; now every product of a style listed more than once does
+  (title only, the first keeps its address so a rebuild still finds it).
+  (3) Mockups were keyed by style and colour, so four Grey Heather hoodies
+  with four logos all got the last one drawn; they are keyed by LINE now,
+  in Build and in Change built products. (4) Build skipped lines by STYLE,
+  dropping every new line of a style already built; it now sends every
+  line, the same list the check planned, and the Worker skips what exists.
+  The 60 cap counts products to CREATE, not lines.
+- **Existing stores can take their logos from our Drive folder** (owner,
+  2026-12-16, existing stores only). When "Add to my existing store" finds
+  no prepared logo list, the builder asks `GET /team-requests/drive/public
+  ?store=<handle>` (storefront Origin only). The Worker reads the store's
+  TITLE from Shopify and searches the folder with its distinctive words
+  (`storeSearches`: all of them, then the two longest, never one short
+  word), images only, 12 at most; a file or preview is served only if it is
+  in THAT store's results. No words are accepted from the browser, so the
+  public cannot browse the folder. A tapped logo goes through the normal
+  upload (cart property to the CDN) as one of the store's logos.
 - **Store sales share Shopify's ONE bulk query slot with the catalog rebuild**,
   and `runBulkQuery` cancels whatever it finds. So `teamreq-sales.js` never
   cancels: it refuses to start while a rebuild holds the lock or any bulk job

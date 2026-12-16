@@ -2412,14 +2412,22 @@ var TR = {
         }
         var r = TR.st.rec, plan = TR.st.plan;
         var out = TR.$('b-out'), go = TR.$('b-go');
-        var skip = {}; plan.products.forEach(function (p) { if (p.exists) skip[p.style] = 1; });
-        var items = r.work.items.filter(function (it) { return TR.st.P[it.style] && !skip[it.style]; });
+        // EVERY line goes to the Worker, the same list the check planned, so
+        // it decides the same names; it skips what exists by itself. Skipping
+        // here by STYLE dropped every new line of a style the store already
+        // had (bug report 2026-12-16, adding products to a team store), and
+        // a shorter list could even make the Worker take a new line for the
+        // existing product. plan.products[i] is all[i]: the check sent
+        // work.items through specFor, which drops only styles with no data.
+        var all = r.work.items.filter(function (it) { return TR.st.P[it.style]; });
+        if (plan.products.length !== all.length) { TR.st.plan = null; TR.build(); return; }
         var jobs = [];
-        items.forEach(function (it) {
+        all.forEach(function (it, i) {
+            if (plan.products[i].exists) return;
             var p = TR.st.P[it.style];
             it.colors.forEach(function (n) {
-                jobs.push({ it: it, color: n });
-                if (TR.hasBack(it, p, n)) jobs.push({ it: it, color: n, back: true });
+                jobs.push({ it: it, i: i, color: n });
+                if (TR.hasBack(it, p, n)) jobs.push({ it: it, i: i, color: n, back: true });
             });
         });
         TR.st.busy = true; go.disabled = true; TR.$('b-plan').disabled = true;
@@ -2445,10 +2453,14 @@ var TR = {
             });
         }).then(function (urls) {
             say('Creating drafts in Shopify...');
-            var img = {}; jobs.forEach(function (j, k) { img[j.it.style + '|' + j.color + (j.back ? '|b' : '')] = urls[k]; });
-            var specs = items.map(function (it) {
+            // Keyed by LINE, not style and colour: two hoodies in Grey with
+            // different logos are two lines, and by style and colour the last
+            // one drawn went on both (bug report 2026-12-16, "mockups don't
+            // reflect logo choice sometimes").
+            var img = {}; jobs.forEach(function (j, k) { img[j.i + '|' + j.color + (j.back ? '|b' : '')] = urls[k]; });
+            var specs = all.map(function (it, i) {
                 var s = TR.specFor(it);
-                s.colors.forEach(function (c) { c.image = img[it.style + '|' + c.name] || null; c.back = img[it.style + '|' + c.name + '|b'] || null; });
+                s.colors.forEach(function (c) { c.image = img[i + '|' + c.name] || null; c.back = img[i + '|' + c.name + '|b'] || null; });
                 return s;
             });
             return TR.api('/team-requests/build', { body: { id: r.id, dryRun: false, searchable: !!r.work.searchable, products: specs } });
@@ -2457,7 +2469,9 @@ var TR = {
             if (j.__status !== 200) throw new Error(j.error || j.reason || ('HTTP ' + j.__status));
             TR.st.rec = j.rec; TR.st.plan = null;
             var ok = j.results.filter(function (x) { return x.ok; });
-            var html = '<div class="msg ' + (ok.length === j.results.length ? 'ok' : 'warn') + '">Created ' + ok.length + ' of ' + j.results.length + ' as drafts.</div><table class="plan"><tbody>' +
+            // Lines already in Shopify come back skipped; they are not failures.
+            var tried = j.results.filter(function (x) { return !x.skipped; }).length;
+            var html = '<div class="msg ' + (ok.length === tried ? 'ok' : 'warn') + '">Created ' + ok.length + ' of ' + tried + ' as drafts.</div><table class="plan"><tbody>' +
                 j.results.map(function (x) {
                     return '<tr><td>' + TR.esc(x.title || x.handle) + '</td><td>' + (x.ok ? '<a target="_blank" rel="noopener" href="' + TR.ADMIN + '/products/' + TR.gidNum(x.id) + '">Open in Shopify</a>' : x.skipped ? '<span style="color:var(--warn)">' + TR.esc(x.reason) + '</span>' : '<span style="color:var(--bad)">' + TR.esc((x.errors || []).join('; ')) + '</span>') + '</td></tr>';
                 }).join('') + '</tbody></table>' +
@@ -2543,9 +2557,9 @@ var TR = {
         // Fresh mockups for every colour, so a new colour has its photo and the
         // gallery matches what the product now offers. The same path as Build.
         var jobs = [];
-        items.forEach(function (it) {
+        items.forEach(function (it, i) {
             var p = TR.st.P[it.style];
-            it.colors.forEach(function (n) { jobs.push({ it: it, color: n }); if (TR.hasBack(it, p, n)) jobs.push({ it: it, color: n, back: true }); });
+            it.colors.forEach(function (n) { jobs.push({ it: it, i: i, color: n }); if (TR.hasBack(it, p, n)) jobs.push({ it: it, i: i, color: n, back: true }); });
         });
         var blobs = [], done = 0, chain = Promise.resolve();
         jobs.forEach(function (j) { chain = chain.then(function () { return TR.mockup(j.it, j.color, j.back); }).then(function (b) { blobs.push(b); done++; say('Drawing mockups ' + done + ' of ' + jobs.length + '...'); }); });
@@ -2560,8 +2574,9 @@ var TR = {
             });
         }).then(function (urls) {
             say('Updating the products in Shopify...');
-            var img = {}; jobs.forEach(function (j, k) { img[j.it.style + '|' + j.color + (j.back ? '|b' : '')] = urls[k]; });
-            var specs = items.map(function (it) { var s = TR.specFor(it); s.colors.forEach(function (c) { c.image = img[it.style + '|' + c.name] || null; c.back = img[it.style + '|' + c.name + '|b'] || null; }); return s; });
+            // By line, as in Build: two lines of one style and colour carry different logos.
+            var img = {}; jobs.forEach(function (j, k) { img[j.i + '|' + j.color + (j.back ? '|b' : '')] = urls[k]; });
+            var specs = items.map(function (it, i) { var s = TR.specFor(it); s.colors.forEach(function (c) { c.image = img[i + '|' + c.name] || null; c.back = img[i + '|' + c.name + '|b'] || null; }); return s; });
             return TR.api('/team-requests/update-products', { body: { id: r.id, dryRun: false, searchable: !!r.work.searchable, products: specs } });
         }).then(function (j) {
             TR.st.busy = false;

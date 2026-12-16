@@ -36,7 +36,7 @@ import { fetchProductDetail, updateProduct, updatePrices, addProductMedia } from
 import { requireAuth, requireAdmin, requireWriteSecret, WriteGateError } from './auth.js';
 import { handleIntake, handleStaff, handlePublicPlacements, intakeCors } from './teamreq.js';
 import { handleSupplier, handlePhoto, handleStockPublic, refreshAvailability } from './sanmar.js';
-import { handleDrive } from './teamreq-drive.js';
+import { handleDrive, handleDrivePublic } from './teamreq-drive.js';
 import { handleUpdateProducts } from './teamreq-update.js';
 import { handleStores } from './teamreq-stores.js';
 import { handleOrderLookup } from './orders-lookup.js';
@@ -518,6 +518,9 @@ export default {
     // Which colours are out or low at the supplier, for the customer builder
     // to grey out. Read only, one KV read, filled by the 15 minute sweep.
     if (url.pathname === '/team-requests/stock/public') return handleStockPublic(request, env, intakeCors(request, env));
+    // An existing store's logos from our team logo folder, for the customer
+    // builder: by store handle only, images only. See teamreq-drive.js.
+    if (url.pathname === '/team-requests/drive/public') return handleDrivePublic(request, env, intakeCors(request, env));
 
     // CUSTOMER PROOF LINK, also before auth: the customer holds a per-request
     // token, not our token. It can read one request's proof (an allowlisted
