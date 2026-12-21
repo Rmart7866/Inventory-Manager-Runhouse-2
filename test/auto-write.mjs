@@ -37,6 +37,12 @@ ok(n.skipped, 'no verdict at all is skipped too');
 console.log('\nIt runs the tool\'s own code');
 const T = loadTool();
 ok(typeof T.maskLowStock === 'function' && typeof T.alignInventoryToCatalog === 'function', 'main.js helpers load');
+console.log('\nLow stock reads as 0: a size shows only at 5 or more (owner, 2026-12-21)');
+const R = (q) => ({ SKU: 'X' + q, 'On hand (new)': String(q) });
+const m = (brand) => T.maskLowStock(brand, [1, 4, 5, 0, 30].map(R)).map((r) => +r['On hand (new)']);
+ok(JSON.stringify(m('hoka')) === '[0,0,5,0,30]', '1 and 4 read as 0, 5 and up are kept', m('hoka'));
+ok(JSON.stringify(m('on')) === '[0,0,5,0,30]', 'ON is no longer exempt: its feed is real counts now', m('on'));
+ok(JSON.stringify(m('brooks')) === '[1,4,5,0,30]', 'Brooks keeps its own rounding: its 1 means 4 to 10', m('brooks'));
 ok(typeof T.BrandPicker._onShopify === 'function' && typeof T.InventoryTracker.compare === 'function', 'picker and tracker load');
 ok(['saucony', 'merrell', 'puma', 'altra', 'newbalance', 'hoka', 'asics', 'brooks', 'on'].every((k) => T.BRAND_CONFIG[k] && T.BRAND_CONFIG[k].converter()), 'every brand converter is there');
 

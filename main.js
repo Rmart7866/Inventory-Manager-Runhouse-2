@@ -52,19 +52,28 @@ var BRAND_ORDER = ['hoka', 'on', 'asics', 'brooks', 'puma', 'saucony', 'merrell'
 // many units is written to Shopify as 0: it stops being sellable rather than
 // selling and then being cancelled. This is applied to EVERY inventory output,
 // the CSVs and the direct write alike, not just one download.
-var LOW_STOCK_FLOOR = 3;
-
-// Two brands are exempt, for two different reasons, and both matter.
 //
-//   brooks  Its scraper already masks, and lossily: 3 or under becomes 0, but
+// 4, so a size shows only when the supplier has 5 or more. Owner, 2026-12-21:
+// "if its under 5 inventory display as 0". It was 3 until then, and orders kept
+// arriving for sizes the supplier had 1 of by the time they were placed.
+var LOW_STOCK_FLOOR = 4;
+
+// One brand is exempt, and the reason matters.
+//
+//   brooks  Its feed already masks, and lossily: 3 or under becomes 0, but
 //           4 to 10 becomes 1. So a Brooks "1" means somewhere between four and
-//           ten real units. Applying the floor again would zero exactly those,
-//           taking genuinely stocked shoes off sale. Its own rule already does
-//           the job, see scrapers/brooks/content.js.
-//   on      Its numbers are buckets, not counts: the scraper maps In Stock to
-//           30, Low Stock to 5 and Very Low Stock to 2. A 2 does not mean two
-//           units, it means "ON says low", so the floor cannot read it.
-var MASK_EXEMPT_BRANDS = ['brooks', 'on'];
+//           ten real units, which already meets "5 or more" most of the time.
+//           Applying the floor would zero exactly those, taking genuinely
+//           stocked shoes off sale (678 sizes on 2026-12-21). Owner kept them
+//           on sale. Its own rule does the job, see scrapers/brooks/content.js.
+//
+// ON WAS EXEMPT UNTIL 2026-12-21 AND NO LONGER IS. Its scraper used to read a
+// colour band and GUESS 30 / 5 / 2, so a 2 meant "ON says low", not two units.
+// The feed has read Backstage's real availableQuantity since 2026-10-14
+// (scrapers/on/content.js, "THE API SOURCE"), so ON's numbers are counts now:
+// 620 sizes sat at 1 to 4 and were all on sale, which is how an order came in
+// for a Cloudmonster 3 ON had one of.
+var MASK_EXEMPT_BRANDS = ['brooks'];
 
 // Rewrite every row at or below the floor to 0. Returns a new array and reports
 // what it did, since silently changing quantities is the sort of thing that
