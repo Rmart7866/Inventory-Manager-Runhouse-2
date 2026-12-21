@@ -64,11 +64,26 @@ var LO = {
         return r.brands.map(function (b) { return n[LO.key(b)] || b; }).filter(function (b) { return seen[b] ? false : (seen[b] = true); }).join(' + ') || 'Unknown brand';
     },
 
+    // SUPPLIER STOCK. The Worker reads the dropship count on every waiting line,
+    // which is the supplier's stock as of this morning's run. It only matters
+    // until the order is placed with the supplier, so an ordered row shows none.
+    atRisk: function (r) { return !r.ordered && !!r.stockFlag; },
+    rank: function (r) { return !LO.atRisk(r) ? 2 : r.stockFlag === 'out' ? 0 : 1; },
+    stockText: function (i) {
+        if (!i.flag || !i.stock) return '';
+        var waiting = i.stock.committed || 0;
+        if (i.flag === 'out') return i.stock.onHand <= 0 ? 'Supplier out' : 'Supplier has ' + i.stock.onHand + ', ' + waiting + ' orders waiting';
+        return 'Only ' + i.stock.onHand + ' left at supplier';
+    },
+
     shown: function () {
-        return LO.st.rows.filter(function (r) {
-            var pass = LO.st.filter === 'all' || (LO.st.filter === 'notordered' ? !r.ordered : LO.isLate(r));
+        var list = LO.st.rows.filter(function (r) {
+            var pass = LO.st.filter === 'all' || (LO.st.filter === 'notordered' ? !r.ordered : LO.st.filter === 'stock' ? LO.atRisk(r) : LO.isLate(r));
             return pass && (!LO.st.brand || r.brands.some(function (b) { return LO.key(b) === LO.st.brand; }));
         });
+        // Order these first: a supplier about to run out goes to the top, then
+        // the usual oldest first. Stable, so equal rows keep the Worker's order.
+        return list.map(function (r, n) { return [r, n]; }).sort(function (a, b) { return LO.rank(a[0]) - LO.rank(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
     },
 
     draw: function () {
@@ -77,7 +92,8 @@ var LO = {
         LO.$('n-all').textContent = rows.length;
         LO.$('asof').textContent = 'Updated ' + new Date(LO.st.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
         var notOrdered = rows.filter(function (r) { return !r.ordered; });
-        LO.$('filters').innerHTML = [['late', 'Late (' + late.length + ')'], ['notordered', 'Not ordered yet (' + notOrdered.length + ')'], ['all', 'All waiting (' + rows.length + ')']].map(function (f) {
+        var risk = rows.filter(LO.atRisk);
+        LO.$('filters').innerHTML = [['late', 'Late (' + late.length + ')'], ['stock', 'Low stock, order first (' + risk.length + ')'], ['notordered', 'Not ordered yet (' + notOrdered.length + ')'], ['all', 'All waiting (' + rows.length + ')']].map(function (f) {
             return '<button type="button" class="chip' + (LO.st.filter === f[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
         }).join('');
         LO.$('filters').querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { LO.st.filter = b.dataset.f; LO.draw(); }; });
@@ -91,7 +107,7 @@ var LO = {
         var list = LO.shown();
         LO.$('copy').disabled = !list.length;
         if (!list.length) {
-            LO.$('out').innerHTML = '<div class="msg">' + (LO.st.filter === 'late' ? 'Nothing late. Every dropship order has been waiting ' + LO.limit() + ' days or less.' : 'Nothing waiting on a supplier.') + '</div>';
+            LO.$('out').innerHTML = '<div class="msg">' + (LO.st.filter === 'stock' ? 'No unordered order is waiting on a supplier that is low or out.' : LO.st.filter === 'late' ? 'Nothing late. Every dropship order has been waiting ' + LO.limit() + ' days or less.' : 'Nothing waiting on a supplier.') + '</div>';
             return;
         }
         LO.$('out').innerHTML = list.map(LO.rowHtml).join('');
@@ -104,8 +120,8 @@ var LO = {
             : m.st === 'review' ? '<span class="held">Shipping email held for a person: ' + LO.esc(m.r) + '</span> <a href="tracking.html">Open</a>'
             : m.st === 'skip' ? '<span class="sub">International: tracking to the store ' + LO.esc(m.t) + '</span>'
             : '<span class="seen">Shipping email seen ' + LO.esc(LO.when(m.at)) + ': ' + LO.esc(m.t) + '</span>';
-        var open = LO.st.open === r.id;
-        return '<div class="row' + (late ? ' late' : '') + '" data-id="' + LO.esc(r.id) + '">' +
+        var open = LO.st.open === r.id, risk = LO.atRisk(r);
+        return '<div class="row' + (late ? ' late' : '') + (risk ? ' stock-' + r.stockFlag : '') + '" data-id="' + LO.esc(r.id) + '">' +
             '<div class="days"><b>' + r.days + '</b><span>' + (r.days === 1 ? 'day' : 'days') + '</span></div>' +
             '<div>' +
               '<div class="head"><a href="https://admin.shopify.com/store/therunhouse/orders/' + LO.esc(r.id) + '" target="_blank" rel="noopener"><b>' + LO.esc(r.name) + '</b></a>' +
@@ -113,8 +129,9 @@ var LO = {
                 '<span class="po">PO ' + LO.esc(r.po) + '</span> <button type="button" class="chip small" data-copy="' + LO.esc(r.po) + '">Copy</button>' +
                 '<span class="sub">ordered ' + LO.esc(LO.when(r.at)) + '</span>' +
                 (r.ordered ? '<span class="mark ok" title="' + LO.esc('Comment: ' + r.ordered.text) + '">✓ Ordered with supplier ' + LO.esc(LO.when(r.ordered.at)) + '</span>' : '<span class="mark no">Not ordered yet</span>') +
+                (risk ? '<span class="mark ' + r.stockFlag + '" title="Supplier stock from this morning\'s stock run. Place this order first.">' + (r.stockFlag === 'out' ? '⚠ Supplier out, check before ordering' : '⚠ Low stock, order first') + '</span>' : '') +
                 (r.country && r.country !== 'US' ? '<span class="mark intl" title="International orders ship to the store first">International · ' + LO.esc(r.country) + '</span>' : '') + '</div>' +
-              '<ul class="items">' + r.items.map(function (i) { return '<li>' + LO.esc(i.title) + (i.variant ? ' / ' + LO.esc(i.variant) : '') + (i.qty > 1 ? ' ×' + i.qty : '') + '</li>'; }).join('') + '</ul>' +
+              '<ul class="items">' + r.items.map(function (i) { var t = r.ordered ? '' : LO.stockText(i); return '<li>' + LO.esc(i.title) + (i.variant ? ' / ' + LO.esc(i.variant) : '') + (i.qty > 1 ? ' ×' + i.qty : '') + (t ? '<span class="stk ' + i.flag + '">' + LO.esc(t) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
               '<div class="info">' + mail + '</div>' +
               (c ? '<div class="note">' + LO.esc(c.note) + '<div class="who">' + LO.esc(c.by || 'Someone') + ', ' + LO.esc(LO.when(c.at)) + (c.n > 1 ? ' · ' + c.n + ' notes' : '') + '</div></div>' : '') +
               (open ? '<div class="add"><textarea id="note-in" rows="2" placeholder="What did you do or hear? e.g. Emailed HOKA rep, backorder, ships 11/20"></textarea>' +

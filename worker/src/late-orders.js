@@ -31,17 +31,58 @@ export function openNeedhamLines(order, needhamId) {
     if (!['OPEN', 'IN_PROGRESS'].includes(fo.status)) continue;
     if (!fo.assignedLocation || !fo.assignedLocation.location || !countsAsDropship(fo.assignedLocation.location.id, order.createdAt, needhamId)) continue;
     for (const l of fo.lineItems || []) {
-      if (l.remainingQuantity > 0) lines.push({ vendor: l.lineItem.vendor || '', title: l.lineItem.title || '', variant: l.lineItem.variantTitle || '', qty: l.remainingQuantity });
+      if (l.remainingQuantity > 0) lines.push({ vendor: l.lineItem.vendor || '', title: l.lineItem.title || '', variant: l.lineItem.variantTitle || '', qty: l.remainingQuantity,
+        variantId: (l.lineItem.variant && l.lineItem.variant.id) || null });
     }
   }
   return lines;
+}
+
+// SUPPLIER STOCK ON A WAITING LINE, so staff place the order before the last
+// pairs go (owner, 2026-12-21). The dropship location's count IS the supplier's
+// stock as of the last nightly write, and COMMITTED there is every open order
+// already promised against it, this one included. So:
+//   out   the supplier shows none, or more orders wait on it than it has
+//   low   the supplier has LOW_STOCK or fewer left
+// A line with no reading (an untracked or deleted variant) gets no flag: a
+// missing number is not the same as zero. Pure, so the test drives it.
+export const LOW_STOCK = 5;
+export function stockFlag(level) {
+  if (!level || !Number.isFinite(level.onHand)) return null;
+  const committed = Number.isFinite(level.committed) ? level.committed : 0;
+  if (level.onHand <= 0 || committed > level.onHand) return 'out';
+  if (level.onHand <= LOW_STOCK) return 'low';
+  return null;
+}
+// The worst flag across a row's lines: out beats low beats nothing.
+export function worstFlag(items) {
+  const f = (items || []).map((i) => i.flag);
+  return f.includes('out') ? 'out' : f.includes('low') ? 'low' : null;
+}
+
+// One read per 100 variants: on hand and committed at the dropship location.
+const STOCK_Q = `query($ids:[ID!]!, $loc:ID!){ nodes(ids:$ids){ ... on ProductVariant { id
+  inventoryItem{ tracked inventoryLevel(locationId:$loc){ quantities(names:["on_hand","committed"]){ name quantity } } } } } }`;
+async function supplierStock(client, variantIds, locationId) {
+  const out = new Map();
+  const ids = [...new Set(variantIds.filter(Boolean))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await client.graphql(STOCK_Q, { ids: ids.slice(i, i + 100), loc: locationId });
+    for (const n of (r.data && r.data.nodes) || []) {
+      const lv = n && n.inventoryItem && n.inventoryItem.tracked && n.inventoryItem.inventoryLevel;
+      if (!lv) continue;
+      const q = Object.fromEntries(lv.quantities.map((x) => [x.name, x.quantity]));
+      out.set(n.id, { onHand: q.on_hand, committed: q.committed });
+    }
+  }
+  return out;
 }
 
 const Q = `query($c:String, $q:String){ orders(first: 50, after:$c, sortKey: CREATED_AT, reverse: true, query:$q){ pageInfo{ hasNextPage endCursor }
   nodes{ id name createdAt test
     shippingAddress{ lastName countryCodeV2 } billingAddress{ lastName }
     fulfillmentOrders(first: 10){ nodes{ status assignedLocation{ location{ id } }
-      lineItems(first: 30){ nodes{ remainingQuantity lineItem{ vendor title variantTitle } } } } }
+      lineItems(first: 30){ nodes{ remainingQuantity lineItem{ vendor title variantTitle variant{ id } } } } } }
     events(first: 20, sortKey: CREATED_AT, reverse: true){ nodes{ __typename createdAt ... on CommentEvent { rawMessage } } } } } }`;
 
 // ALREADY ORDERED WITH THE SUPPLIER. Staff mark it by posting the PO as a
@@ -112,9 +153,23 @@ export async function handleLateOrders(request, env) {
     c3 = p.list_complete ? null : p.cursor;
   } while (c3);
 
+  // Supplier stock on every waiting line. A failed read costs the flags, never
+  // the page: the list of late orders matters more than the warning on it.
+  let stock = new Map();
+  try {
+    stock = await supplierStock(client, rows.flatMap((r) => r.items.map((i) => i.variantId)), needham.current);
+  } catch (e) { stock = new Map(); }
+
   for (const row of rows) {
     row.mail = mail.get(row.name) || null;
     row.chase = chase.get(row.id) || null;
+    for (const i of row.items) {
+      const lv = i.variantId ? stock.get(i.variantId) : null;
+      i.stock = lv || null;
+      i.flag = stockFlag(lv);
+      delete i.variantId;
+    }
+    row.stockFlag = worstFlag(row.items);
   }
   rows.sort((a, b) => b.days - a.days || String(a.at).localeCompare(String(b.at)));
   return { body: { at: new Date().toISOString(), rows } };

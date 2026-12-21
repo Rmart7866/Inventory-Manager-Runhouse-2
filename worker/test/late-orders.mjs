@@ -1,5 +1,5 @@
 // Late orders: only lines still open at Needham count as waiting on a supplier.
-import { openNeedhamLines, shapePrep, orderedMarker } from '../src/late-orders.js';
+import { openNeedhamLines, shapePrep, orderedMarker, stockFlag, worstFlag, LOW_STOCK } from '../src/late-orders.js';
 
 let failures = 0;
 const check = (name, ok) => { console.log((ok ? '  ok    ' : '  FAIL  ') + name); if (!ok) failures++; };
@@ -36,6 +36,18 @@ check('the PO is order number and last name, spaces removed', us.po === '93307_V
 check('a US order carries its ship-to address, state as a code', us.address && us.address.state === 'MA' && us.address.street1 === '1 Main St' && !us.international);
 const intl = shapePrep(order('AE'), N);
 check('an international order gives NO address: the supplier ships to the store', intl.international && intl.address === null);
+
+
+console.log('\nSupplier stock on a waiting line');
+check('the supplier showing none is out', stockFlag({ onHand: 0, committed: 1 }) === 'out');
+check('more orders waiting than the supplier has is out, even with some left', stockFlag({ onHand: 1, committed: 2 }) === 'out');
+check('a negative count is out', stockFlag({ onHand: -2, committed: 0 }) === 'out');
+check('a few left is low', stockFlag({ onHand: LOW_STOCK, committed: 1 }) === 'low' && stockFlag({ onHand: 1, committed: 1 }) === 'low');
+check('plenty left is no flag', stockFlag({ onHand: LOW_STOCK + 1, committed: 1 }) === null);
+check('no reading is no flag, never a guess of zero', stockFlag(null) === null && stockFlag({ onHand: undefined }) === null);
+check('a row takes its worst line', worstFlag([{ flag: null }, { flag: 'low' }, { flag: 'out' }]) === 'out' && worstFlag([{ flag: 'low' }, {}]) === 'low' && worstFlag([{}]) === null);
+const withVar = openNeedhamLines({ fulfillmentOrders: [FO('OPEN', N, [{ remainingQuantity: 1, lineItem: { vendor: 'HOKA', title: 't', variantTitle: '9', variant: { id: 'gid://shopify/ProductVariant/1' } } }])] }, N);
+check('a waiting line carries its variant so its stock can be read', withVar[0].variantId === 'gid://shopify/ProductVariant/1');
 
 console.log(failures ? `\n${failures} FAILED\n` : '\nall passed\n');
 process.exit(failures ? 1 : 0);

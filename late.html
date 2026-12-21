@@ -58,6 +58,14 @@ select, .tile select { background: var(--surface-2); border: 1px solid var(--lin
 .mark.no { color: var(--muted-2); font-weight: 600; }
 .mark.intl { color: var(--warn); }
 .info .held { color: var(--warn); }
+/* Supplier stock warnings, on orders not yet placed with the supplier. */
+.mark.out { color: var(--bad); }
+.mark.low { color: var(--warn); }
+.row.stock-out { border-left-color: var(--bad); background: rgba(255,122,144,.06); }
+.row.stock-low { border-left-color: var(--warn); }
+.items .stk { margin-left: 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.items .stk.out { color: var(--bad); }
+.items .stk.low { color: var(--warn); }
 .info .seen { color: var(--ok); }
 .note { margin-top: 6px; font-size: 13.5px; background: var(--surface-2); padding: 6px 8px; border-left: 2px solid var(--accent); }
 .note .who { color: var(--muted-2); font-size: 12.5px; }
@@ -104,6 +112,6 @@ select, .tile select { background: var(--surface-2); border: 1px solid var(--lin
 <div class="toast hidden" id="toast" role="status"></div>
 
 <script src="catalog-client.js?v=27"></script>
-<script src="late.js?v=15"></script>
+<script src="late.js?v=16"></script>
 </body>
 </html>
