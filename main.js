@@ -95,6 +95,31 @@ function maskLowStock(brand, inventory) {
     return out;
 }
 
+// Models the owner has taken OFF dropship. The supplier still lists them, so
+// every run would otherwise write the stock straight back. Rows are kept and
+// set to 0 rather than dropped: a dropped row reads as a removed colourway, and
+// a 0 is the plain statement "we do not sell this from the supplier".
+// New Balance 860v14, owner 2026-12-29: only the two colourways held on our own
+// shelves stay off dropship, so a dropship order never competes with a pair in
+// the shop. Women's Black Narrow (W860A14 2A) and Women's Frosted Glass (W86014E B).
+// The rest of the 860v14 stays on dropship at a raised price.
+var DROPSHIP_EXCLUDE = {
+    newbalance: [/^W860A14\s+2A\b/, /^W86014E\s+B\b/]
+};
+function applyDropshipExclusions(brand, inventory) {
+    var rules = DROPSHIP_EXCLUDE[brand];
+    if (!rules || !Array.isArray(inventory)) return inventory;
+    var hit = 0;
+    var out = inventory.map(function (row) {
+        var sku = String(row.SKU || '').trim();
+        if (!sku || !rules.some(function (re) { return re.test(sku); })) return row;
+        if (parseInt(row['On hand (new)'], 10) > 0) hit++;
+        return Object.assign({}, row, { 'On hand (new)': '0' });
+    });
+    if (hit) console.log('[' + brand + '] Off dropship: ' + hit + ' variant' + (hit !== 1 ? 's' : '') + ' set to 0 (DROPSHIP_EXCLUDE).');
+    return out;
+}
+
 // ========== MAIN CONTROLLER ==========
 var BrandConverter = {
     brands: {
@@ -731,6 +756,7 @@ async function convertBrand(brand) {
         // Then hold back anything too thin to fulfil, before any consumer reads
         // the rows, so the CSV, the direct write and the tracker all agree.
         inventory = maskLowStock(brand, inventory);
+        inventory = applyDropshipExclusions(brand, inventory);
 
         brandData.inventory = inventory;
         // BOTH of these matter. The combined CSV and the direct write read

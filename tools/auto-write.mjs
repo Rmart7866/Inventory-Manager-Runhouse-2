@@ -122,7 +122,7 @@ export function loadTool() {
   for (const f of SCRIPTS) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb, { filename: f });
   const g = (name) => vm.runInContext(name, sb);
   return { sb, CatalogClient: g('CatalogClient'), InventoryTracker: g('InventoryTracker'), BrandPicker: g('BrandPicker'),
-    BRAND_CONFIG: g('BRAND_CONFIG'), maskLowStock: g('maskLowStock'), alignInventoryToCatalog: g('alignInventoryToCatalog'),
+    BRAND_CONFIG: g('BRAND_CONFIG'), maskLowStock: g('maskLowStock'), applyDropshipExclusions: g('applyDropshipExclusions'), alignInventoryToCatalog: g('alignInventoryToCatalog'),
     mapDropshipLocation: g('mapDropshipLocation') };
 }
 
@@ -166,6 +166,7 @@ export async function planBrand(brand, files) {
   inventory = T.mapDropshipLocation(inventory);
   inventory = T.alignInventoryToCatalog(brand, inventory);
   inventory = T.maskLowStock(brand, inventory);
+  inventory = T.applyDropshipExclusions(brand, inventory);
 
   const comparison = T.InventoryTracker.compare(inventory, brand);
   const liveTotal = comparison.summary.totalInDB || 0;
